@@ -141,6 +141,21 @@ button {
   text-overflow: ellipsis;
 }
 
+.approval-preview {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.4;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
 .foot {
   margin-top: auto;
   display: flex;

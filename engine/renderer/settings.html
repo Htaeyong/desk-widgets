@@ -102,9 +102,9 @@
 
       <fieldset id="mcpBox">
         <legend>AI 도우미 연결 (MCP)</legend>
-        <p class="hint">Claude 데스크톱·Claude Code처럼 MCP를 지원하는 앱이 이 PC의 위젯 데이터(할 일 노트·캘린더·메일·두레이·시계)를 읽고, 허용하면 일부를 바꿀 수 있게 합니다. 메일·두레이는 읽기만 합니다. 이 칸의 설정은 바로 적용됩니다. 인터넷 포트는 열지 않습니다.</p>
+        <p class="hint">Claude 데스크톱·Claude Code처럼 MCP를 지원하는 앱이 이 PC의 위젯 데이터(할 일 노트·캘린더·메일·두레이·시계)를 읽고, 허용하면 일부를 바꿀 수 있게 합니다. 메일은 읽기만 하며, 두레이 쓰기는 위젯에서 허용한 프로젝트와 매번 알림 카드 승인이 필요합니다. 이 칸의 설정은 바로 적용됩니다. 인터넷 포트는 열지 않습니다.</p>
         <label class="check"><input id="mcpEnabled" type="checkbox" /> 연결 켜기</label>
-        <label class="check"><input id="mcpWrites" type="checkbox" /> 쓰기 허용 (할 일 노트·캘린더 일정·시계 알람과 타이머. 지우는 기능은 없습니다)</label>
+        <label class="check"><input id="mcpWrites" type="checkbox" /> 쓰기 허용 (할 일 노트·캘린더 일정·시계 알람과 타이머·허용한 두레이 프로젝트. 지우는 기능은 없습니다)</label>
         <div id="mcpWidgets" class="mcp-widgets"></div>
         <p id="mcpStatus" class="hint" role="status"></p>
         <div id="mcpSetup" hidden>

@@ -12,7 +12,7 @@ const { WindowGroup } = require('./window-group');
 const CARD_HTML = path.join(__dirname, '..', 'renderer', 'notification.html');
 const CRASH_LIMIT = 3;
 
-const CARD = { width: 340, height: 128, gap: 8, margin: 12 };
+const CARD = { width: 340, height: 128, previewHeight: 360, gap: 8, margin: 12 };
 // A card with its widget menu open grows upwards by the menu's height, up to this much.
 const MAX_MENU_HEIGHT = 260;
 // More events than this in one cycle collapse into a single summary card.
@@ -28,7 +28,7 @@ const CARD_ICONS = ['bell', 'alarm', 'timer', 'clock', 'info', 'warning', 'error
 const ICON_DATA_RE = /^data:image\/(?:png|jpeg|gif|webp|svg\+xml);base64,[A-Za-z0-9+/]+={0,2}$/;
 const MAX_ICON_DATA = 64 * 1024;
 const MAX_ACTIONS = 3;
-const LIMITS = { title: 120, body: 300, tag: 64, actionId: 64, actionLabel: 20, emoji: 16 };
+const LIMITS = { title: 120, body: 300, preview: 12000, tag: 64, actionId: 64, actionLabel: 20, emoji: 16 };
 
 const clip = (value, max) => String(value).replace(/\s+/g, ' ').trim().slice(0, max);
 
@@ -59,6 +59,7 @@ function normalizeCard(raw) {
     type: 'card',
     title,
     body: raw.body == null ? '' : clip(raw.body, LIMITS.body),
+    ...(typeof raw.preview === 'string' && raw.preview.length <= LIMITS.preview ? { preview: raw.preview } : {}),
     icon: normalizeIcon(raw.icon),
     actions,
     sticky: raw.sticky === true,
@@ -236,7 +237,7 @@ class NotificationCenter {
   newEntry(card, seq) {
     // soundPending: a generic card with sound: true beeps once, the first time it is on screen.
     const soundPending = card.kind === 'card' && card.event.sound;
-    return { seq, card, win: null, ready: false, timer: null, remaining: null, startedAt: 0, hovered: false, menuOpen: false, height: CARD.height, soundPending };
+    return { seq, card, win: null, ready: false, timer: null, remaining: null, startedAt: 0, hovered: false, menuOpen: false, height: card.kind === 'card' && card.event.preview ? CARD.previewHeight : CARD.height, soundPending };
   }
 
   // ---------- display ----------
@@ -405,7 +406,7 @@ class NotificationCenter {
     entry.remaining = null;
     entry.hovered = false;
     entry.menuOpen = false;
-    entry.height = CARD.height;
+    entry.height = entry.card.kind === 'card' && entry.card.event.preview ? CARD.previewHeight : CARD.height;
     entry.ready = false;
     entry.ticket = (entry.ticket || 0) + 1; // a window still on its way is not used
     entry.opening = false;
@@ -581,7 +582,8 @@ class NotificationCenter {
   setMenuOpen(entry, open, panelHeight = 0) {
     if (open && !this.visible.includes(entry)) return entry.height; // hidden cards cannot open menus
     entry.menuOpen = Boolean(open);
-    entry.height = CARD.height + (entry.menuOpen ? Math.max(0, Math.min(MAX_MENU_HEIGHT, Math.round(Number(panelHeight) || 0))) : 0);
+    const baseHeight = entry.card.kind === 'card' && entry.card.event.preview ? CARD.previewHeight : CARD.height;
+    entry.height = baseHeight + (entry.menuOpen ? Math.max(0, Math.min(MAX_MENU_HEIGHT, Math.round(Number(panelHeight) || 0))) : 0);
     if (entry.win && !entry.win.isDestroyed()) {
       entry.win.setFocusable(entry.menuOpen);
       if (entry.menuOpen) entry.win.focus();

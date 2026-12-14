@@ -38,9 +38,16 @@ const DEFAULTS = {
   // #131: AI tools that ask Dooray when called (wiki, drive, calendar), and file contents on top of them.
   aiLiveTools: false,
   aiFileContent: false,
+  aiTaskTools: false,
+  aiTaskRequestsPerMinute: 20,
+  // #147: size limits of the AI file tools (drive, wiki and task attachments)
+  aiFileTextMaxKb: 1024, // reading a text file
+  aiFileFetchMaxMb: 20, // downloading an original (fetch_file)
+  aiWriteProjectIds: [],
 };
 
-const LIMITS = { MIN_POLL_SEC: 15, MAX_POLL_SEC: 3600, MAX_DUE_SOON_DAYS: 30 };
+const LIMITS = { MIN_POLL_SEC: 15, MAX_POLL_SEC: 3600, MAX_DUE_SOON_DAYS: 30, MIN_AI_TASK_REQUESTS: 1, MAX_AI_TASK_REQUESTS: 60,
+  MIN_AI_FILE_TEXT_KB: 64, MAX_AI_FILE_TEXT_KB: 10240, MIN_AI_FILE_FETCH_MB: 1, MAX_AI_FILE_FETCH_MB: 100 };
 
 const TOKEN_UNAVAILABLE_MESSAGE =
   '이 PC에서 암호화 저장(Windows 데이터 보호)을 쓸 수 없어 API 토큰을 저장하지 않았습니다. 토큰을 평문으로 저장하지 않기 때문에 이 상태에서는 두레이에 연결할 수 없습니다.';
@@ -102,6 +109,11 @@ function sanitize(next) {
     todoTarget: next.todoTarget === 'todo' ? 'todo' : 'todonote',
     aiLiveTools: Boolean(next.aiLiveTools),
     aiFileContent: Boolean(next.aiLiveTools) && Boolean(next.aiFileContent),
+    aiTaskTools: Boolean(next.aiTaskTools),
+    aiTaskRequestsPerMinute: clampInt(next.aiTaskRequestsPerMinute, LIMITS.MIN_AI_TASK_REQUESTS, LIMITS.MAX_AI_TASK_REQUESTS, DEFAULTS.aiTaskRequestsPerMinute),
+    aiFileTextMaxKb: clampInt(next.aiFileTextMaxKb, LIMITS.MIN_AI_FILE_TEXT_KB, LIMITS.MAX_AI_FILE_TEXT_KB, DEFAULTS.aiFileTextMaxKb),
+    aiFileFetchMaxMb: clampInt(next.aiFileFetchMaxMb, LIMITS.MIN_AI_FILE_FETCH_MB, LIMITS.MAX_AI_FILE_FETCH_MB, DEFAULTS.aiFileFetchMaxMb),
+    aiWriteProjectIds: [...new Set((Array.isArray(next.aiWriteProjectIds) ? next.aiWriteProjectIds : []).map(String))].filter((id) => /^[A-Za-z0-9_-]{1,40}$/.test(id)).slice(0, 100),
     projectOrder: [...new Set((Array.isArray(next.projectOrder) ? next.projectOrder : []).map(String))].filter((id) => /^[\w-]{1,64}$/.test(id)).slice(0, 1000),
   };
 }

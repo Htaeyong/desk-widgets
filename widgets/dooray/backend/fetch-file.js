@@ -1,5 +1,5 @@
-// "원본 받기" for the AI tools (#131 follow-up, docs/dooray-mcp-design.md 8): downloads a Dooray drive file or wiki
-// attachment as it is (any type, up to 20 MB) into <dataDir>\fetched\<random id>\<cleaned name> and answers with
+// "원본 받기" for the AI tools (#131 follow-up, docs/dooray-mcp-design.md 8): downloads a Dooray drive file, wiki
+// attachment or task attachment (#147) as it is (any type, up to the user's limit, 20 MB by default) into <dataDir>\fetched\<random id>\<cleaned name> and answers with
 // its local path, never its content. Nothing is downloaded until the user clicks 받기 on a Desk Widgets card (any AI app,
 // docs/dooray-mcp-design.md 8.5); no answer in 2 minutes is a no. GET only. Waiting and downloading outlast one tool
 // call, so fetch_file answers within 7 s and fetch_file_status picks the job up again.
@@ -17,6 +17,7 @@ const DOWNLOAD_MS = 120000; // one download as a whole
 const APPROVAL_MS = 120000; // the card waits this long for 받기 / 거절
 const NAME_MAX = 120;
 const JOBS_MAX = 20;
+const BUSY_MAX = 3; // files waiting for 받기 or downloading at once (the widget passes its own, #147: one)
 const ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
 const FETCH_ID_RE = /^[a-f0-9]{16}$/;
 const RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
@@ -54,33 +55,48 @@ const idOf = (value, label) => {
   return s;
 };
 
-/** Which file: a drive file (drive_id + file_id) or a wiki attachment (wiki_id + page_id + file_id). */
+/**
+ * Which file: a drive file (drive_id + file_id), a wiki attachment (wiki_id + page_id + file_id) or a task attachment
+ * (project_id + task_id + file_id, #147).
+ */
 function targetOf(input = {}) {
   const fileId = idOf(input.file_id, 'file_id');
-  if (input.drive_id && (input.wiki_id || input.page_id)) throw new Error('drive_id와 wiki_id 중 하나만 넣어 주세요.');
+  const kinds = [input.drive_id, input.wiki_id || input.page_id, input.project_id || input.task_id].filter(Boolean).length;
+  if (kinds > 1) throw new Error('drive_id, wiki_id, project_id 중 하나만 넣어 주세요.');
   if (input.drive_id) return { kind: 'drive', driveId: idOf(input.drive_id, 'drive_id'), fileId };
   if (input.wiki_id || input.page_id) return { kind: 'wiki', wikiId: idOf(input.wiki_id, 'wiki_id'), pageId: idOf(input.page_id, 'page_id'), fileId };
-  throw new Error('드라이브 파일은 drive_id, 위키 첨부는 wiki_id와 page_id를 넣어 주세요.');
+  if (input.project_id || input.task_id) return { kind: 'task', projectId: idOf(input.project_id, 'project_id'), taskId: idOf(input.task_id, 'task_id'), fileId };
+  throw new Error('드라이브 파일은 drive_id, 위키 첨부는 wiki_id와 page_id, 업무 첨부는 project_id와 task_id를 넣어 주세요.');
 }
 
-const tooBig = (size) => new Error(`파일이 너무 큽니다(20MB까지 받음${size ? `, 이 파일 ${(size / 1048576).toFixed(1)}MB` : ''}).`);
+/** Where a task attachment lives (#147): the list and the file of one task. */
+const taskFilesPath = (t) => `/project/v1/projects/${t.projectId}/posts/${t.taskId}/files`;
+
+const mbLabel = (bytes) => `${Math.round((bytes / 1048576) * 10) / 10}MB`;
+const tooBig = (size, max = MAX_BYTES) => new Error(`파일이 너무 큽니다(${mbLabel(max)}까지 받음${size ? `, 이 파일 ${(size / 1048576).toFixed(1)}MB` : ''}).`);
 
 class FileFetcher {
   /**
    * @param {{ dir: string, client: () => object, approve: (req) => Promise<string>, expire?: (req) => void,
-   *   now?: () => number, maxBytes?: number, keepMs?: number, waitMs?: number, approvalMs?: number, log?: Function }} opts
+   *   now?: () => number, maxBytes?: number | (() => number), keepMs?: number, waitMs?: number, approvalMs?: number,
+   *   allowKind?: (kind: string) => boolean, maxBusy?: number, log?: Function }} opts
+   *   maxBusy: how many files may wait for 받기 or download at the same time.
+   *   maxBytes: a number or a function read per request (the user's setting, #147).
+   *   allowKind(kind): whether this kind of file ('drive', 'wiki', 'task') may be fetched with the current switches.
    *   client(): a dooray.js client (request, openFile) made per download.
    *   approve({ id, kind, name, size, client }): asks the user; resolves 'accept', or why not ('rejected', 'closed', ...).
    *   expire(req): no answer in approvalMs; the asking card should go.
    */
-  constructor({ dir, client, approve, expire = () => {}, now = () => Date.now(), maxBytes = MAX_BYTES, keepMs = KEEP_MS, waitMs = WAIT_MS, approvalMs = APPROVAL_MS, log = () => {} }) {
+  constructor({ dir, client, approve, expire = () => {}, now = () => Date.now(), maxBytes = MAX_BYTES, keepMs = KEEP_MS, waitMs = WAIT_MS, approvalMs = APPROVAL_MS, allowKind = () => true, maxBusy = BUSY_MAX, log = () => {} }) {
+    this.allowKind = allowKind;
+    this.maxBusy = maxBusy;
     this.dir = dir;
     this.client = client;
     this.approve = approve;
     this.expire = expire;
     this.approvalMs = approvalMs;
     this.now = now;
-    this.maxBytes = maxBytes;
+    this.limitOf = typeof maxBytes === 'function' ? maxBytes : () => maxBytes;
     this.keepMs = keepMs;
     this.waitMs = waitMs;
     this.log = log;
@@ -134,11 +150,21 @@ class FileFetcher {
   /** dooray_fetch_file: asks the user on a card, downloads on 받기, and waits up to waitMs for all that. */
   async fetch(input, info = {}) {
     const target = targetOf(input);
+    if (!this.allowKind(target.kind)) {
+      throw new Error(target.kind === 'task'
+        ? '업무 첨부는 두레이 위젯 설정에서 업무 조회와 파일 내용 넘기기를 모두 켜야 받을 수 있습니다.'
+        : '드라이브·위키 파일은 두레이 위젯 설정에서 위키·드라이브 보기와 파일 내용 넘기기를 켜야 받을 수 있습니다.');
+    }
     this.cleanup();
     const busy = [...this.jobs.values()].filter((j) => j.state === 'waiting_approval' || j.state === 'downloading').length;
-    if (busy >= 3) throw new Error('확인을 기다리거나 받는 중인 파일이 많습니다. 끝난 뒤 다시 해 주세요.');
+    if (busy >= this.maxBusy) {
+      throw new Error(this.maxBusy === 1
+        ? '다른 파일의 받기 확인이나 내려받기가 끝나지 않았습니다. 원본은 한 번에 하나씩 받습니다. fetch_file_status로 끝난 것을 확인한 뒤 다시 해 주세요.'
+        : '확인을 기다리거나 받는 중인 파일이 많습니다. 끝난 뒤 다시 해 주세요.');
+    }
     const client = this.client();
-    const meta = await this.metaOf(client, target); // size and type checked before the user is asked
+    const maxBytes = this.limitOf(); // one limit for the whole job, even if the setting changes meanwhile
+    const meta = await this.metaOf(client, target, maxBytes); // size and type checked before the user is asked
     const id = crypto.randomBytes(8).toString('hex');
     const job = { id, kind: target.kind, state: 'waiting_approval', received: 0, size: meta.size || null, name: meta.name, result: null, error: null, reason: null };
     const request = { id, kind: target.kind, name: meta.name, size: meta.size || null, client: String(info?.client || 'unknown') };
@@ -148,7 +174,7 @@ class FileFetcher {
         return undefined;
       }
       job.state = 'downloading';
-      return this.download(client, target, meta, job).then(
+      return this.download(client, target, meta, job, maxBytes).then(
         (result) => Object.assign(job, { state: 'done', result }),
         (err) => Object.assign(job, { state: 'failed', error: err }),
       );
@@ -219,24 +245,33 @@ class FileFetcher {
     };
   }
 
-  async metaOf(client, target) {
+  async metaOf(client, target, maxBytes = this.limitOf()) {
+    if (target.kind === 'task') {
+      const body = await client.request(taskFilesPath(target));
+      const list = Array.isArray(body?.result) ? body.result : Array.isArray(body?.result?.contents) ? body.result.contents : [];
+      const f = list.find((x) => String(x?.id) === target.fileId);
+      if (!f) throw new Error('이 업무에 그 첨부 파일이 없습니다. list_task_files에서 id를 고르세요.');
+      const size = Number(f.size) || 0;
+      if (size > maxBytes) throw tooBig(size, maxBytes);
+      return { name: f.name || target.fileId, size, mime: f.mimeType || null };
+    }
     if (target.kind === 'drive') {
       const m = (await client.request(`/drive/v1/drives/${target.driveId}/files/${target.fileId}`, { media: 'meta' }))?.result || {};
       if (!m.id && !m.name) throw Object.assign(new Error('Dooray file not found'), { status: 404 }); // never ask about nothing
       if (m.type === 'folder') throw new Error('폴더는 받을 수 없습니다. 안의 파일을 골라 주세요.');
       const size = Number(m.size) || 0;
-      if (size > this.maxBytes) throw tooBig(size);
+      if (size > maxBytes) throw tooBig(size, maxBytes);
       return { name: m.name || target.fileId, size, mime: m.mimeType || null };
     }
     const page = (await client.request(`/wiki/v1/wikis/${target.wikiId}/pages/${target.pageId}`))?.result || {};
     const f = [...(page.files || []), ...(page.images || [])].find((x) => String(x?.id) === target.fileId);
     if (!f) throw new Error('이 페이지에 그 첨부 파일이 없습니다. read_wiki_page의 files에서 id를 고르세요.');
     const size = Number(f.size) || 0;
-    if (size > this.maxBytes) throw tooBig(size);
+    if (size > maxBytes) throw tooBig(size, maxBytes);
     return { name: f.name || target.fileId, size, mime: f.mimeType || null };
   }
 
-  async download(client, target, meta, job) {
+  async download(client, target, meta, job, maxBytes = this.limitOf()) {
     const folder = path.join(this.dir, job.id);
     const name = cleanName(meta.name);
     const file = path.join(folder, name);
@@ -245,18 +280,20 @@ class FileFetcher {
       fs.mkdirSync(folder, { recursive: true });
       const res = target.kind === 'drive'
         ? await client.openFile(`/drive/v1/drives/${target.driveId}/files/${target.fileId}`, { media: 'raw' })
-        : await client.openFile(`/wiki/v1/wikis/${target.wikiId}/pages/${target.pageId}/files/${target.fileId}`, {});
+        : target.kind === 'task'
+          ? await client.openFile(`${taskFilesPath(target)}/${target.fileId}`, { media: 'raw' })
+          : await client.openFile(`/wiki/v1/wikis/${target.wikiId}/pages/${target.pageId}/files/${target.fileId}`, {});
       const declared = Number(res.headers.get('content-length'));
-      if (Number.isFinite(declared) && declared > this.maxBytes) {
+      if (Number.isFinite(declared) && declared > maxBytes) {
         await res.body?.cancel?.();
-        throw tooBig(declared);
+        throw tooBig(declared, maxBytes);
       }
       if (!job.size && Number.isFinite(declared) && declared > 0) job.size = declared;
-      const max = this.maxBytes;
+      const max = maxBytes;
       const counter = async function* (source) {
         for await (const chunk of source) {
           job.received += chunk.length;
-          if (job.received > max) throw tooBig(job.received);
+          if (job.received > max) throw tooBig(job.received, max);
           yield chunk;
         }
       };
@@ -288,7 +325,7 @@ function sizeLabel(size) {
 
 /** The asking card (a generic engine card: plain text, the engine checks lengths). */
 function approvalCard(req) {
-  const where = req.kind === 'wiki' ? '두레이 위키 첨부' : '두레이 드라이브';
+  const where = req.kind === 'wiki' ? '두레이 위키 첨부' : req.kind === 'task' ? '두레이 업무 첨부' : '두레이 드라이브';
   const size = sizeLabel(req.size);
   return {
     type: 'card',
@@ -309,4 +346,4 @@ function expiredCard(req) {
   return { type: 'card', title: '두레이 파일 받기 취소', body: `2분 동안 응답이 없어 「${String(req.name).slice(0, 80)}」를 받지 않았습니다.`, icon: 'info', tag: `dooray-fetch-${req.id}` };
 }
 
-module.exports = { FileFetcher, cleanName, targetOf, approvalCard, expiredCard, clientLabel, sizeLabel, LIMITS: { MAX_BYTES, KEEP_MS, WAIT_MS, DOWNLOAD_MS, APPROVAL_MS } };
+module.exports = { FileFetcher, cleanName, targetOf, taskFilesPath, approvalCard, expiredCard, clientLabel, sizeLabel, LIMITS: { MAX_BYTES, BUSY_MAX, KEEP_MS, WAIT_MS, DOWNLOAD_MS, APPROVAL_MS } };

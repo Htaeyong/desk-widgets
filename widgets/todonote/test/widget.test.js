@@ -611,3 +611,33 @@ test('settings: "옮기지 않기" only switches, and a refused move changes not
   assert.equal(fs.readFileSync(path.join(other, '회의.md'), 'utf8'), '다른 내용');
   fs.rmSync(other, { recursive: true, force: true });
 });
+
+test('#141 random new-note colour: kept by sanitize, never repeats the previous colour, stable fallback', () => {
+  assert.equal(S.sanitize({ ...S.DEFAULTS, defaultColor: S.RANDOM_COLOR }).defaultColor, S.RANDOM_COLOR);
+  assert.equal(S.sanitize({ ...S.DEFAULTS, defaultColor: 'rainbow' }).defaultColor, S.DEFAULTS.defaultColor);
+  assert.equal(S.newNoteColor('blue', 'blue'), 'blue');
+  assert.equal(S.fallbackColor(S.RANDOM_COLOR), S.DEFAULTS.defaultColor);
+  for (const r of [0, 0.5, 0.999999]) {
+    for (const prev of [null, ...S.COLORS]) {
+      const c = S.newNoteColor(S.RANDOM_COLOR, prev, () => r);
+      assert.ok(S.COLORS.includes(c), c);
+      assert.notEqual(c, prev);
+    }
+  }
+});
+
+test('#141 with the random setting, new notes from the list get colours that differ one after another', async () => {
+  const t = setup({ initial: { defaultColor: S.RANDOM_COLOR } });
+  await t.w.start();
+  const colors = [];
+  for (let i = 0; i < 6; i++) {
+    await t.call(t.listWindow(), 'new');
+    const wins = t.memoWindows();
+    colors.push((await t.call(wins[wins.length - 1], 'init')).meta.color);
+  }
+  for (const c of colors) assert.ok(S.COLORS.includes(c), c);
+  for (let i = 1; i < colors.length; i++) assert.notEqual(colors[i], colors[i - 1]);
+  // The stored colour is what the note keeps; the setting stays "random".
+  assert.equal(t.state().defaultColor, S.RANDOM_COLOR);
+  t.w.stop();
+});

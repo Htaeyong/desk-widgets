@@ -269,9 +269,9 @@ test('client: file bytes are capped and follow one redirect only to a Dooray hos
   assert.equal(trustedRedirect('https://dooray.com.evil.io/x', 'https://api.dooray.com'), null);
 });
 
-test('only GET is used: no other HTTP method anywhere in the client or the tools', () => {
+test('wiki, drive and calendar tools remain read only', () => {
   const dir = path.join(__dirname, '..', 'backend');
-  for (const f of ['dooray.js', 'mcp-live.js']) {
+  for (const f of ['mcp-live.js']) {
     const src = fs.readFileSync(path.join(dir, f), 'utf8');
     assert.ok(!/method:\s*['"](POST|PUT|PATCH|DELETE)/i.test(src), f);
   }
@@ -323,7 +323,25 @@ test('widget: live tools only after the setting, file tools only with the second
     assert.equal(names().length, 4, 'file contents need the live tools');
     assert.equal(w.settings.get().aiFileContent, false);
 
+    await w.settings.save({ aiTaskTools: true });
+    assert.ok(names().includes('list_period_tasks'));
+    assert.ok(names().includes('list_project_workflows'));
+    const period = (await registered.tools.find((t) => t.name === 'list_period_tasks').run({ project_id: 'p1', from: '2026-12-07', to: '2026-12-11', tag: '일일보고' })).data;
+    assert.equal(period.items[0].done, true);
+    await w.settings.save({ aiTaskTools: false });
+    assert.ok(!names().includes('list_period_tasks'));
+    await w.settings.save({ aiWriteProjectIds: ['p1'] });
+    assert.ok(names().includes('create_task'));
+    assert.ok(names().includes('edit_task'));
+    assert.ok(names().includes('change_task_workflow'));
+    assert.equal(registered.tools.find((t) => t.name === 'create_task').write, true);
+    await w.settings.save({ aiWriteProjectIds: [] });
+    assert.ok(!names().includes('create_task'));
+
     await w.settings.save({ aiLiveTools: true, aiFileContent: true });
+    await w.settings.save({ aiTaskTools: true, aiWriteProjectIds: ['p1'] });
+    const { cleanTools } = require('../../../engine/main/mcp-host');
+    assert.equal(cleanTools(registered.tools).length, registered.tools.length, 'all enabled Dooray tools fit the engine limit');
     const call = async (name, input) => (await registered.tools.find((t) => t.name === name).run(input, { client: 'test' })).data;
     const wiki = (await call('list_wikis', {})).items[0];
     const page = await call('read_wiki_page', { wiki_id: wiki.id, page_id: wiki.home_page_id });
@@ -341,4 +359,55 @@ test('widget: live tools only after the setting, file tools only with the second
   } finally {
     w.stop();
   }
+});
+
+test('#147 widget: task attachments listed with task reads, contents and originals only with file contents', async () => {
+  const { create } = require('../index');
+  const { ctx, registered } = fakeCtx();
+  const w = create(ctx);
+  w.start();
+  try {
+    const names = () => registered.tools.map((t) => t.name);
+    const call = async (name, input) => (await registered.tools.find((t) => t.name === name).run(input, { client: 'test' })).data;
+    await w.settings.save({ aiTaskTools: true });
+    assert.ok(names().includes('list_task_files'));
+    assert.ok(!names().includes('read_task_file'), 'contents need the file switch');
+    assert.ok(!names().includes('fetch_file'));
+    const list = await call('list_task_files', { project_id: 'p1', task_id: 'task1' });
+    assert.deepEqual(list.items.map((f) => f.name), ['1차정리.md', '참고자료.pdf']);
+    assert.ok(!('text' in list.items[0]), 'the list has no contents');
+
+    await w.settings.save({ aiLiveTools: true, aiFileContent: true });
+    assert.ok(names().includes('read_task_file'));
+    assert.ok(names().includes('fetch_file'));
+    assert.match((await call('read_task_file', { project_id: 'p1', task_id: 'task1', file_id: 'tf1' })).text, /근태 기록/);
+    await assert.rejects(call('read_task_file', { project_id: 'p1', task_id: 'task1', file_id: 'tf2' }), /글자 파일/);
+    await assert.rejects(call('read_task_file', { project_id: 'p1', task_id: 'task1', file_id: 'nope' }), /list_task_files/);
+
+    // The limits are settings, clamped to their ranges.
+    await w.settings.save({ aiFileTextMaxKb: 1, aiFileFetchMaxMb: 999 });
+    assert.equal(w.settings.get().aiFileTextMaxKb, 64);
+    assert.equal(w.settings.get().aiFileFetchMaxMb, 100);
+
+    await w.settings.save({ aiTaskTools: false });
+    assert.ok(!names().includes('read_task_file'));
+    assert.ok(names().includes('fetch_file'), 'still there for drive and wiki files');
+    await assert.rejects(call('fetch_file', { project_id: 'p1', task_id: 'task1', file_id: 'tf2' }), /업무 첨부는/);
+  } finally {
+    w.stop();
+  }
+});
+
+test('#147 read limits come from the caller; a text file over the limit is refused before download', async () => {
+  const T = require('../backend/mcp-tasks');
+  const { mockLiveClient } = require('../backend/mock-live');
+  const client = mockLiveClient();
+  let bytesAsked = 0;
+  const counting = { request: client.request, requestBytes: (...a) => { bytesAsked++; return client.requestBytes(...a); } };
+  await assert.rejects(T.readTaskFile(counting, { project_id: 'p1', task_id: 'task1', file_id: 'tf1' }, NOW, { fileBytesMax: 32 }), /32KB|너무 큽니다/);
+  assert.equal(bytesAsked, 0);
+  const ok1 = await T.readTaskFile(counting, { project_id: 'p1', task_id: 'task1', file_id: 'tf1' }, NOW, { fileBytesMax: 1024 });
+  assert.equal(ok1.name, '1차정리.md');
+  assert.equal(bytesAsked, 1);
+  await assert.rejects(T.listTaskFiles(counting, { project_id: '../x', task_id: 'task1' }), /id/);
 });

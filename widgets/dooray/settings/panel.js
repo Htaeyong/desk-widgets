@@ -45,6 +45,11 @@
       todoTarget: $('todoTarget').value,
       aiLiveTools: $('aiLiveTools').checked,
       aiFileContent: $('aiLiveTools').checked && $('aiFileContent').checked,
+      aiTaskTools: $('aiTaskTools').checked,
+      aiTaskRequestsPerMinute: Number($('aiTaskRequestsPerMinute').value),
+      aiFileTextMaxKb: Number($('aiFileTextMaxKb').value),
+      aiFileFetchMaxMb: Number($('aiFileFetchMaxMb').value),
+      aiWriteProjectIds: projects ? all('#aiWriteProjectList input:checked').map((x) => x.value) : current.aiWriteProjectIds,
     };
   }
 
@@ -138,6 +143,12 @@
       );
       enableReorder(list);
       updateProjectCount();
+      const writable = new Set(current.aiWriteProjectIds || []);
+      $('aiWriteProjectList').replaceChildren(...ordered.map((p) => {
+        const label = el('label', { className: 'check' });
+        label.append(el('input', { type: 'checkbox', value: p.id, checked: writable.has(p.id) }), el('span', {}, p.name));
+        return label;
+      }));
     } catch {
       list.replaceChildren(el('p', { className: 'hint' }, '프로젝트 목록을 불러오지 못했습니다.'));
     }
@@ -195,6 +206,11 @@
     api = panelApi;
     current = values;
     const english = /^en\b/i.test(navigator.language || '');
+    if (english) {
+      $('aiTaskToolsLabel').textContent = 'Allow AI to read projects, dated tasks, bodies and comments (including hidden projects and completed tasks)';
+      $('aiTaskLimitLabel').textContent = 'AI task requests per minute';
+      $('aiWriteHint').textContent = 'Projects where AI may write (default: none). Also enable AI assistant writes in Widget Manager. Review the full content on a notification card before each post.';
+    }
     $('todoIntegrationTitle').textContent = english ? 'Todo integration' : '할 일 연동';
     $('todoIntegrationLabel').textContent = english ? 'Add Dooray tasks to Todo' : '두레이 업무를 할 일에 추가';
     $('todoIntegration').checked = Boolean(values.todoIntegration);
@@ -240,6 +256,16 @@
     // #131: file contents only on top of the wiki/drive/calendar tools.
     $('aiLiveTools').checked = Boolean(current.aiLiveTools);
     $('aiFileContent').checked = Boolean(current.aiLiveTools && current.aiFileContent);
+    $('aiTaskTools').checked = Boolean(current.aiTaskTools);
+    $('aiTaskRequestsPerMinute').value = current.aiTaskRequestsPerMinute;
+    $('aiTaskRequestsPerMinute').min = current.limits.MIN_AI_TASK_REQUESTS;
+    $('aiTaskRequestsPerMinute').max = current.limits.MAX_AI_TASK_REQUESTS;
+    $('aiFileTextMaxKb').value = current.aiFileTextMaxKb;
+    $('aiFileTextMaxKb').min = current.limits.MIN_AI_FILE_TEXT_KB;
+    $('aiFileTextMaxKb').max = current.limits.MAX_AI_FILE_TEXT_KB;
+    $('aiFileFetchMaxMb').value = current.aiFileFetchMaxMb;
+    $('aiFileFetchMaxMb').min = current.limits.MIN_AI_FILE_FETCH_MB;
+    $('aiFileFetchMaxMb').max = current.limits.MAX_AI_FILE_FETCH_MB;
     const syncAi = () => {
       $('aiFileContent').disabled = !$('aiLiveTools').checked;
       if (!$('aiLiveTools').checked) $('aiFileContent').checked = false;

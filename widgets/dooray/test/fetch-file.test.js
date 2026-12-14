@@ -344,3 +344,42 @@ test('widget: without notification cards (no ctx.notify) there is no fetch tool'
     w.stop();
   }
 });
+
+test('#147 task attachments: target, approval card wording, size limit from a setting, download path', async () => {
+  assert.deepEqual(targetOf({ project_id: 'p1', task_id: 't1', file_id: 'f9' }), { kind: 'task', projectId: 'p1', taskId: 't1', fileId: 'f9' });
+  assert.throws(() => targetOf({ drive_id: 'd1', project_id: 'p1', task_id: 't1', file_id: 'f9' }), /하나만/);
+  assert.throws(() => targetOf({ project_id: 'p1', file_id: 'f9' }), /task_id/);
+  assert.match(approvalCard({ id: 'x', kind: 'task', name: '자료.pdf', size: 2048, client: 'claude-code' }).body, /두레이 업무 첨부/);
+
+  const dir = tmp();
+  const calls = [];
+  const client = {
+    request: async (p) => { calls.push(['GET', p]); return ok([{ id: 'f9', name: '자료.pdf', size: 5, mimeType: 'application/pdf' }]); },
+    openFile: async (p, q) => { calls.push(['FILE', p, q]); return bodyResponse([Buffer.from('%PDF!')], { headers: { 'content-length': '5' } }); },
+  };
+  let limit = 4;
+  const fetcher = new FileFetcher({ dir, client: () => client, approve: async () => 'accept', maxBytes: () => limit, waitMs: 2000 });
+  await assert.rejects(fetcher.fetch({ project_id: 'p1', task_id: 't1', file_id: 'f9' }), /너무 큽니다/);
+  limit = 1024;
+  const done = await fetcher.fetch({ project_id: 'p1', task_id: 't1', file_id: 'f9' });
+  assert.equal(done.status, 'done');
+  assert.equal(done.kind, 'task');
+  assert.equal(fs.readFileSync(done.path, 'latin1'), '%PDF!');
+  assert.deepEqual(calls.filter((c) => c[0] === 'FILE')[0], ['FILE', '/project/v1/projects/p1/posts/t1/files/f9', { media: 'raw' }]);
+
+  const blocked = new FileFetcher({ dir, client: () => client, approve: async () => 'accept', allowKind: (k) => k !== 'task' });
+  await assert.rejects(blocked.fetch({ project_id: 'p1', task_id: 't1', file_id: 'f9' }), /업무 첨부는/);
+});
+
+test('#147 maxBusy 1: a second original waits until the first one is answered', async () => {
+  const dir = tmp();
+  let answer;
+  const client = { request: async () => ok({ id: 'f', name: 'a.txt', size: 3 }), openFile: async () => bodyResponse([Buffer.from('abc')]) };
+  const one = new FileFetcher({ dir, client: () => client, approve: () => new Promise((r) => { answer = r; }), maxBusy: 1, waitMs: 20 });
+  assert.equal((await one.fetch({ drive_id: 'd', file_id: 'f' })).status, 'waiting_approval');
+  await assert.rejects(one.fetch({ drive_id: 'd', file_id: 'g' }), /한 번에 하나씩/);
+  answer('rejected');
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal((await one.fetch({ drive_id: 'd', file_id: 'g' })).status, 'waiting_approval');
+  one.stop();
+});

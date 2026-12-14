@@ -102,7 +102,7 @@ start() {
 | 규칙 | 내용 |
 |---|---|
 | 이름 | `^[a-z][a-z0-9_]{0,40}$`, 위젯 안에서 겹치면 뒤의 것은 빠짐. 내보낼 때 `<위젯 id에서 -를 _로>_<이름>` |
-| 개수 | 위젯마다 **20개까지** |
+| 개수 | 위젯마다 **32개까지** (#145: 두레이 도구가 함께 켜져도 빠지지 않도록 확장) |
 | 입력 | 엔진이 JSON 크기(64KB)와 `inputSchema`의 기본 형태(타입·필수·`additionalProperties: false`·문자열 최대 길이)를 먼저 검사. 위젯도 다시 검사(받은 값은 남이 만든 값) |
 | 결과 | `run`은 `{ data }`(JSON) 를 돌려주고 엔진이 MCP `content`(텍스트 JSON)와 `structuredContent`로 바꿈. **결과 하나 12,000자**를 넘으면 엔진이 거절하고 `isError`로 "결과가 너무 큽니다"(위젯이 잘라서 보내야 함, 5.4). Claude Code는 1만 토큰부터 경고하므로 그 아래로 둠 |
 | 시간 | 10초(위젯 간 연동과 같음). 넘으면 `isError` "시간 초과" |
@@ -291,7 +291,7 @@ claude --dangerously-load-development-channels server:desk-widgets-chat
 | 파일(가칭) | 확인 |
 |---|---|
 | `engine/test/mcp-bridge.test.js` | 다리를 `process.execPath`(테스트의 node)로 실행 → 가짜 엔진 파이프 서버. `initialize`(개정 협상: 요청 개정이 지원 목록에 있으면 그대로, 아니면 지원하는 최신), `tools/list`, `tools/call`, 엔진 없음·토큰 틀림·끊김 뒤 다시 연결·`list_changed`, stdout에 JSON-RPC 외 출력 없음, 1MB 넘는 메시지 거절, `--channel`의 capability·`reply`·`notifications/claude/channel` 모양(`meta` 키는 영문·숫자·`_`만) |
-| `engine/test/mcp-host.test.js` | 가짜 MCP 클라이언트(파이프로 직접): 설정 끔/켬, 쓰기 허용 끔이면 쓰기 도구 없음·불러도 거절, 이름 규칙·20개·입력 64KB·결과 12,000자·10초, 위젯 꺼지면 도구 사라짐, 쓰기 대기열 순서, 속도 제한, 기록 500줄, 카드 묶기, `endpoint.json`·`tools.json` 생성/삭제, 토큰 상수 시간 비교 |
+| `engine/test/mcp-host.test.js` | 가짜 MCP 클라이언트(파이프로 직접): 설정 끔/켬, 쓰기 허용 끔이면 쓰기 도구 없음·불러도 거절, 이름 규칙·32개·입력 64KB·결과 12,000자·10초, 위젯 꺼지면 도구 사라짐, 쓰기 대기열 순서, 속도 제한, 기록 500줄, 카드 묶기, `endpoint.json`·`tools.json` 생성/삭제, 토큰 상수 시간 비교 |
 | `widgets/todonote/test/mcp-tools.test.js` | 임시 노트 폴더 + 기존 시험 도구: 각 도구 입력·결과 모양, 한도(50개·8,000자·`next_offset`), 상태 묶음이 목록 창과 같음, "다음 주 월요일 3시" 등 문구, 반복 완료·체크 비우기, 열린 창 세션에 저장하지 않은 편집이 있으면 거절, `expect_hash` 어긋나면 거절, 되돌리기, 보관함·충돌 사본·`.txt` 쓰기 거절, **어떤 도구도 파일을 지우지 않음**(호출 전후 파일 목록 비교) |
 | `engine/test/installers.test.js`(기존에 추가) | `asarUnpack`에 다리가 실제 파일로 들어감, 설치 스크립트가 다리 실행 중에도 멈추지 않음(가능한 범위) |
 

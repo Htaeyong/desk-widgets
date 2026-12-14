@@ -21,7 +21,7 @@ test('widget.json: first public version 0.1.1, off by default, engine API with t
   const m = JSON.parse(fs.readFileSync(path.join(WIDGET_DIR, 'widget.json'), 'utf8'));
   assert.equal(m.id, 'ai-chat');
   assert.equal(m.name, 'AI Widgets');
-  assert.equal(m.version, '0.1.1');
+  assert.equal(m.version, '0.1.2'); // #148
   assert.equal(m.defaultEnabled, false);
   assert.equal(m.engineApi, '1.9');
   assert.equal(m.package.productName, 'AiChatWidget');

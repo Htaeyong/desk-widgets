@@ -22,11 +22,34 @@ function mockLiveClient(now = Date.now()) {
     ],
     fd1: [{ id: 'f3', name: '주간회의.md', type: 'file', mimeType: 'text/markdown', size: 64, updatedAt: day(-1, 11) }],
   };
-  const fileText = { f1: '날짜,할 일\n월,기획 회의\n화,디자인 검토\n', f3: '# 주간회의\n\n- 배포 일정 확인\n- 다음 주 데모 준비\n', a1: '체크리스트\n- 서버 점검\n' };
+  const fileText = { f1: '날짜,할 일\n월,기획 회의\n화,디자인 검토\n', f3: '# 주간회의\n\n- 배포 일정 확인\n- 다음 주 데모 준비\n', a1: '체크리스트\n- 서버 점검\n', tf1: '# 1차 정리\n\n- 근태 기록 화면 개선\n- 휴가 신청 흐름 정리\n' };
+  // #147: attachments of the sample task (task1 in p1)
+  const taskFiles = [
+    { id: 'tf1', name: '1차정리.md', size: 64, mimeType: 'text/markdown', createdAt: day(-2, 9) },
+    { id: 'tf2', name: '참고자료.pdf', size: 15, mimeType: 'application/pdf', createdAt: day(-2, 9) },
+  ];
+  const binary = new Set(['f2', 'tf2']);
   const allFiles = Object.values(files).flat();
 
   return {
+    async put(pathname) {
+      if (pathname === '/project/v1/projects/p1/posts/task1' || pathname === '/project/v1/projects/p1/posts/task1/set-workflow') return ok({});
+      throw Object.assign(new Error('not found'), { status: 404 });
+    },
+    async post(pathname) {
+      if (pathname === '/project/v1/projects/p1/posts') return ok({ id: 'created-task' });
+      if (pathname === '/project/v1/projects/p1/posts/task1/logs') return ok({ id: 'created-comment' });
+      throw Object.assign(new Error('not found'), { status: 404 });
+    },
     async request(pathname, query = {}) {
+      if (pathname === '/project/v1/posts') return ok([
+        { id: 'task1', project: { id: 'p1' }, subject: '주간 업무 샘플', workflowClass: 'closed', workflow: { name: '완료' }, createdAt: day(-2, 9), updatedAt: day(-1, 10), tags: [{ id: 'tag1' }] },
+      ], 1);
+      if (pathname === '/project/v1/projects/p1/tags') return ok([{ id: 'tag1', name: '일일보고' }], 1);
+      if (pathname === '/project/v1/projects/p1/posts/task1/files') return ok(taskFiles, taskFiles.length);
+      if (pathname === '/project/v1/projects/p1/workflows') return ok([{ id: 'w1', name: '진행', class: 'working' }, { id: 'w2', name: '완료', class: 'closed' }], 2);
+      if (pathname === '/project/v1/posts/task1') return ok({ id: 'task1', project: { id: 'p1' }, subject: '주간 업무 샘플', workflowClass: 'closed', workflow: { id: 'w2', name: '완료' }, body: { mimeType: 'text/x-markdown', content: '월요일: 기획 정리\n화요일: 구현' }, createdAt: day(-2, 9), updatedAt: day(-1, 10) });
+      if (pathname === '/project/v1/projects/p1/posts/task1/logs') return ok([{ id: 'log1', type: 'comment', createdAt: day(-1, 11), creator: { member: { name: '동료' } }, body: { content: '확인했습니다.' } }], 1);
       if (pathname === '/wiki/v1/wikis') return ok([{ id: 'w1', name: '샘플 프로젝트', project: { id: 'p1' }, home: { pageId: 'pg1' } }], 1);
       let m = /^\/wiki\/v1\/wikis\/(\w+)\/pages$/.exec(pathname);
       if (m) return ok(pages[query.parentPageId ? `${m[1]}:${query.parentPageId}` : m[1]] || []);
@@ -65,9 +88,9 @@ function mockLiveClient(now = Date.now()) {
     // Originals for fetch_file: the text samples plus a tiny made-up "pdf".
     async openFile(pathname) {
       const id = pathname.split('/').pop();
-      const body = id === 'f2' ? Buffer.from('%PDF-1.4 sample', 'latin1') : fileText[id] && Buffer.from(fileText[id], 'utf8');
+      const body = binary.has(id) ? Buffer.from('%PDF-1.4 sample', 'latin1') : fileText[id] && Buffer.from(fileText[id], 'utf8');
       if (!body) throw Object.assign(new Error('not found'), { status: 404 });
-      return new Response(body, { status: 200, headers: { 'content-type': id === 'f2' ? 'application/pdf' : 'text/plain', 'content-length': String(body.length) } });
+      return new Response(body, { status: 200, headers: { 'content-type': binary.has(id) ? 'application/pdf' : 'text/plain', 'content-length': String(body.length) } });
     },
     async requestBytes(pathname) {
       const id = pathname.split('/').pop();

@@ -116,6 +116,8 @@ function renderCard(card) {
   $('subject').classList.add('plain');
   $('meta').textContent = event.body;
   $('meta').title = event.body;
+  $('preview').hidden = !event.preview;
+  $('preview').textContent = event.preview || '';
   $('open').hidden = true;
   if (event.actions.length) {
     $('actions').replaceChildren(

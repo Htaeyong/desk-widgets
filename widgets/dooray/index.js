@@ -14,6 +14,8 @@ const { createCategoryMenu } = require('./card-menu');
 const { todoDeadline, todoTargetOf, TARGETS } = require('./todo-integration');
 const MT = require('./backend/mcp-tools');
 const ML = require('./backend/mcp-live');
+const TaskTools = require('./backend/mcp-tasks');
+const { TaskWriter, TOOLS: WRITE_TOOLS } = require('./backend/mcp-write');
 const { mockLiveClient } = require('./backend/mock-live');
 const { FileFetcher, approvalCard, expiredCard } = require('./backend/fetch-file');
 
@@ -362,7 +364,7 @@ function create(ctx) {
     if (!dataChanged && s.projectOrder.join() !== before.projectOrder.join()) service.publish();
     if (s.todoIntegration !== before.todoIntegration || s.todoTarget !== before.todoTarget) service.publish();
     if (dataChanged) service.reconfigure({ credentialsChanged });
-    if (s.aiLiveTools !== before.aiLiveTools || s.aiFileContent !== before.aiFileContent) startMcp();
+    if (s.aiLiveTools !== before.aiLiveTools || s.aiFileContent !== before.aiFileContent || s.aiTaskTools !== before.aiTaskTools || s.aiWriteProjectIds.join() !== before.aiWriteProjectIds.join()) startMcp();
     return { ok: true };
   }
 
@@ -391,9 +393,89 @@ function create(ctx) {
     ...tool,
     run: async (input) => {
       const webBase = webUrlOf(store.load().doorayDomain || (mockData ? 'example.dooray.com' : ''));
-      return { data: await ML.runLive(run, liveClient(), input, Date.now(), { webBase }) };
+      return { data: await ML.runLive(run, liveClient(), input, Date.now(), { webBase, fileBytesMax: fileTextLimit() }) };
     },
   });
+
+  // #147: originals are fetched one at a time (owner decision), and the user's size limits, read per call.
+  const FETCH_AT_ONCE = 1;
+  const fileTextLimit = () => store.load().aiFileTextMaxKb * 1024;
+  const fileFetchLimit = () => store.load().aiFileFetchMaxMb * 1024 * 1024;
+
+  const taskQuota = { since: 0, count: 0 };
+  function taskClient() {
+    const client = liveClient();
+    const counted = () => {
+      const now = Date.now();
+      if (now - taskQuota.since >= 60000) { taskQuota.since = now; taskQuota.count = 0; }
+      if (taskQuota.count >= store.load().aiTaskRequestsPerMinute) throw new Error('AI 업무 조회 한도에 도달했습니다. 잠시 뒤 다시 해 주세요.');
+      taskQuota.count++;
+    };
+    return {
+      request: (pathname, query) => {
+        counted();
+        return client.request(pathname, query);
+      },
+      requestBytes: (pathname, query, opts) => {
+        counted();
+        return client.requestBytes(pathname, query, opts);
+      },
+    };
+  }
+  const taskRun = {
+    list_task_projects: () => TaskTools.projects(service.allProjects, store.load().hiddenProjectIds),
+    list_period_tasks: (input) => TaskTools.listPeriodTasks(taskClient(), input),
+    read_task: (input) => TaskTools.readTask(taskClient(), input),
+    read_task_comments: (input) => TaskTools.readTaskComments(taskClient(), input),
+    list_project_workflows: (input) => TaskTools.listProjectWorkflows(taskClient(), input),
+    list_task_files: (input) => TaskTools.listTaskFiles(taskClient(), input),
+    read_task_file: (input) => TaskTools.readTaskFile(taskClient(), input, Date.now(), { fileBytesMax: fileTextLimit() }),
+  };
+  const taskTool = (tool) => ({ ...tool, run: async (input) => ({ data: await ML.runLive((unused, args) => taskRun[tool.name](args), null, input, Date.now()) }) });
+
+  const writer = new TaskWriter({
+    settings: () => store.load(),
+    projects: () => service.allProjects,
+    client: () => ({ request: taskClient().request, post: liveClient().post, put: liveClient().put }),
+    historyFile: path.join(ctx.dataDir, 'ai-writes.jsonl'),
+    approve: (job) => new Promise((resolve) => {
+      if (typeof ctx.notify !== 'function') return resolve('unavailable');
+      const en = /^en\b/i.test(ctx.app?.locale?.() || '');
+      const tr = (ko, english) => en ? english : ko;
+      const { project, task_id: taskId, title, body, tag, before, after, kind } = job.record;
+      const preview = before ? kind === 'workflow'
+        ? `${tr('프로젝트', 'Project')}: ${project}\n${tr('대상 업무', 'Task')}: ${title} (${taskId})\n${tr('변경 전 상태', 'Previous status')}: ${before.workflow_name} (${before.workflow_id})\n${tr('변경 후 상태', 'New status')}: ${after.workflow_name} (${after.workflow_id})`
+        : `${tr('프로젝트', 'Project')}: ${project}\n${tr('대상 업무', 'Task')}: ${title} (${taskId})\n${tr('변경 전 제목', 'Previous title')}: ${before.title}\n${tr('변경 전 본문', 'Previous body')}:\n${before.body}\n\n${tr('변경 후 제목', 'New title')}: ${after.title}\n${tr('변경 후 본문', 'New body')}:\n${after.body}`
+        : `${tr('프로젝트', 'Project')}: ${project.slice(0, 120)}\n${tr('제목', 'Title')}: ${title}${tag ? `\n${tr('태그', 'Tag')}: ${tag}` : ''}\n${tr('본문', 'Body')}:\n${body}`;
+      const cardTitle = kind === 'task' ? tr('두레이 업무를 올릴까요?', 'Post this Dooray task?') :
+        kind === 'comment' ? tr('두레이 댓글을 올릴까요?', 'Post this Dooray comment?') :
+          kind === 'workflow' ? tr('두레이 업무 상태를 바꿀까요?', 'Change this Dooray task status?') : tr('두레이 업무 글을 고칠까요?', 'Edit this Dooray task?');
+      ctx.notify([{ type: 'card', title: cardTitle,
+        body: `${project.slice(0, 80)} · ${title.slice(0, 80)} · ${tr('전체 내용을 확인한 뒤 올리기를 누르세요.', 'Review the full text, then choose Post.')}`,
+        preview, icon: 'warning', sticky: true, tag: `dooray-write-${job.id}`,
+        actions: [{ id: 'accept', label: tr('올리기', 'Post') }, { id: 'reject', label: tr('거절', 'Decline') }] }], {
+        onAction: (event, actionId) => resolve(actionId === 'accept' ? 'accept' : 'rejected'),
+        onClose: () => resolve('closed'),
+      });
+      return undefined;
+    }),
+    expire: (job) => ctx.notify?.([{ type: 'card', title: '두레이 글쓰기 취소', body: '응답이 없어 두레이에 올리지 않았습니다.', icon: 'info', tag: `dooray-write-${job.id}` }]),
+  });
+  const writeRun = {
+    create_task: (input, info) => writer.submit('task', input, info),
+    add_task_comment: (input, info) => writer.submit('comment', input, info),
+    edit_task: (input, info) => writer.submit('edit', input, info),
+    change_task_workflow: (input, info) => writer.submit('workflow', input, info),
+    write_status: (input) => writer.status(input),
+  };
+  const writeTool = (tool) => ({ ...tool, run: async (input, info) => {
+    try {
+      const data = await writeRun[tool.name](input || {}, info);
+      return { data, ...(tool.write ? { unchanged: true } : {}) };
+    } catch (error) {
+      throw new Error(ML.describeLiveError(error) || String(error?.message || error).slice(0, 300));
+    }
+  } });
 
   // #131 follow-up: originals saved under <dataDir>\fetched for the AI app (path only), removed after 24 hours.
   // Each one waits for the user's 받기 on an engine card (onAction 1.2; onClose 1.11 makes closing a no at once,
@@ -410,6 +492,13 @@ function create(ctx) {
       }),
     expire: (req) => ctx.notify?.([expiredCard(req)]), // same tag: replaces the asking card
     dir: path.join(ctx.dataDir, 'fetched'),
+    maxBytes: fileFetchLimit,
+    maxBusy: FETCH_AT_ONCE,
+    // #147: drive and wiki files need the wiki/drive switch, task attachments the task switch; both need file contents.
+    allowKind: (kind) => {
+      const s = store.load();
+      return Boolean(s.aiFileContent && (kind === 'task' ? s.aiTaskTools : s.aiLiveTools));
+    },
     client: () => {
       if (mockData) return mockLiveClient();
       const s = store.load();
@@ -434,12 +523,16 @@ function create(ctx) {
   function startMcp() {
     const s = store.load();
     const files = s.aiLiveTools && s.aiFileContent;
+    const taskFiles = s.aiTaskTools && s.aiFileContent; // #147
     ctx.mcp?.registerTools?.([
       ...MT.TOOLS.map((tool) => ({ ...tool, run: async (input) => ({ data: MCP_RUN[tool.name](input || {}) }) })),
       ...(s.aiLiveTools ? ML.LIVE_TOOLS.map(liveTool) : []),
+      ...(s.aiTaskTools ? TaskTools.TOOLS.map(taskTool) : []),
+      ...(s.aiWriteProjectIds.length && typeof ctx.notify === 'function' ? WRITE_TOOLS.map(writeTool) : []),
       ...(files ? ML.FILE_TOOLS.map(liveTool) : []),
+      ...(taskFiles ? TaskTools.FILE_TOOLS.map(taskTool) : []),
       // Only where a card with buttons can ask the user (every engine with ctx.mcp has them).
-      ...(files && typeof ctx.notify === 'function' ? ML.FETCH_TOOLS.map(fetchTool) : []),
+      ...((files || taskFiles) && typeof ctx.notify === 'function' ? ML.FETCH_TOOLS.map(fetchTool) : []),
     ]);
   }
 
@@ -458,12 +551,14 @@ function create(ctx) {
       host.open();
       service.start();
       fetcher.start();
+      writer.start();
       startMcp();
     },
     stop() {
       running = false;
       service.stop();
       fetcher.stop();
+      writer.stop();
       host.close();
     },
     setPaused: (reason) => service.setPaused(reason),

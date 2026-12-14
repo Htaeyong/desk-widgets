@@ -44,6 +44,12 @@ test('generic card: no title, or not a card, cannot be shown', () => {
   assert.equal(normalizeCard(null), null);
 });
 
+test('approval card keeps the full multiline preview for review', () => {
+  const preview = `프로젝트: 기술팀\n제목: 주간보고\n본문:\n${'업무 내용\n'.repeat(400)}`;
+  assert.equal(normalizeCard({ type: 'card', title: '올릴까요?', preview }).preview, preview);
+  assert.equal(normalizeCard({ type: 'card', title: '올릴까요?', preview: 'x'.repeat(12001) }).preview, undefined);
+});
+
 test('generic card: only real true turns on sticky/sound; long text is cut', () => {
   const c = normalizeCard({ type: 'card', title: 'x'.repeat(500), body: 'y'.repeat(1000), sticky: 'yes', sound: 1 });
   assert.equal(c.title.length, 120);

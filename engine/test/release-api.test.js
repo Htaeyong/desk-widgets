@@ -156,6 +156,21 @@ for (const kind of ['github', 'gitea']) {
     assert.deepEqual(host.releases[0].assets.map((a) => a.size), [2000]);
   });
 
+  test(`${kind}: updateNotes changes only the notes and keeps the installer`, async () => {
+    const host = fakeHost(kind);
+    const asset = tempAsset();
+    await ensureRelease(sides[kind](host), base(asset));
+    const uploads = host.uploads.length;
+    const lines = [];
+    assert.equal(await ensureRelease(sides[kind](host), base(asset, { body: 'notes + hash', updateNotes: true, dryRun: true, log: (l) => lines.push(l) })), 'complete');
+    assert.equal(host.releases[0].body, 'notes');
+    assert.match(lines.join('\n'), /would update the notes/);
+    assert.equal(await ensureRelease(sides[kind](host), base(asset, { body: 'notes + hash', updateNotes: true })), 'complete');
+    assert.equal(host.releases[0].body, 'notes + hash');
+    assert.equal(host.uploads.length, uploads);
+    assert.equal(host.releases[0].assets.length, 1);
+  });
+
   test(`${kind}: dry run only reads`, async () => {
     const host = fakeHost(kind);
     const lines = [];
@@ -187,7 +202,7 @@ test('GitHub "Latest" goes to engine releases only', () => {
 });
 
 test('release options: --github is default-on with GITHUB_* values, --no-github turns it off', () => {
-  assert.deepEqual(release.parseArgs(['engine', 'n.md', '--dry-run', '--no-github']).opts, { dryRun: true, replace: false, github: false, envFile: undefined });
+  assert.deepEqual(release.parseArgs(['engine', 'n.md', '--dry-run', '--no-github']).opts, { dryRun: true, replace: false, updateNotes: false, github: false, envFile: undefined });
   assert.equal(release.parseArgs(['engine', 'n.md']).opts.github, undefined);
   assert.equal(release.hasGithub({ GITHUB_OWNER: 'o', GITHUB_REPO: 'r', GITHUB_TOKEN: 't' }), true);
   assert.equal(release.hasGithub({ GITHUB_OWNER: 'o', GITHUB_REPO: 'r' }), false);

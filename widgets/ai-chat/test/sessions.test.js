@@ -414,7 +414,11 @@ test('after a crash: a leftover that is ours is reported and left alone; the ses
     } finally {
       process.kill = realKill;
     }
-    assert.ok(store.read(sessionId).some((i) => i.kind === 'interrupted'));
+    const cut = store.read(sessionId).find((i) => i.kind === 'interrupted');
+    assert.ok(cut);
+    // #148: nothing says how the app ended, so the text covers a restart and an unexpected end.
+    assert.equal(cut.key, 'run.interrupted.unknown');
+    assert.equal(cut.text, '앱이 다시 시작되었거나 예기치 않게 끝나 이 작업의 결과를 받지 못했습니다.');
   } finally {
     ws.cleanup();
   }
@@ -428,4 +432,44 @@ test('no record, no process at start', async () => {
   } finally {
     t.cleanup();
   }
+});
+
+test('#148 a run cut off by a normal stop (quit, update installer) says the app restarted', async () => {
+  const ws = ready({ waitForFile: 'go.txt' });
+  try {
+    const { sessionId } = ws.send('x');
+    const runsFile = path.join(ws.fake.ctx.dataDir, 'runs.json');
+    await ws.until(() => fs.existsSync(runsFile) && JSON.parse(fs.readFileSync(runsFile, 'utf8')).length, 'the record');
+    const [run] = JSON.parse(fs.readFileSync(runsFile, 'utf8'));
+    ws.widget.stop(); // what the engine does when it quits normally
+    const marked = JSON.parse(fs.readFileSync(runsFile, 'utf8'));
+    assert.equal(marked.find((r) => r.sessionId === sessionId)?.endedBy, 'app-stop');
+    // As if the process was gone before it could clean up: the record stays for the next start.
+    fs.writeFileSync(runsFile, JSON.stringify([{ ...run, endedBy: 'app-stop' }]));
+    const store = require('../lib/sessions').createSessionStore({ dir: path.join(ws.fake.ctx.dataDir, 'sessions'), configRoot: path.join(ws.fake.ctx.dataDir, 'claude-config') });
+    store.update(sessionId, { status: 'running' });
+    const { create } = require('../index');
+    const again = create(ws.fake.ctx, { resolve: ws.ws.resolve, documents: ws.ws.dir, widgetTools: () => ({ state: 'off', tools: [] }), inspect: async () => ({ alive: false, ours: false }) });
+    again.start();
+    await again.leftovers;
+    const cut = store.read(sessionId).find((i) => i.kind === 'interrupted');
+    assert.equal(cut.key, 'run.interrupted.restart');
+    assert.equal(cut.text, '앱이 다시 시작되어 이 작업의 결과를 받지 못했습니다.');
+    again.stop();
+  } finally {
+    fs.writeFileSync(path.join(ws.ws.dir, 'go.txt'), 'x');
+    // The stopped fake process may still hold the work folder for a moment on Windows.
+    for (let i = 0; i < 20; i++) {
+      try { ws.cleanup(); break; } catch (err) { if (err.code !== 'EBUSY' || i === 19) throw err; await sleep(250); }
+    }
+  }
+});
+
+test('#148 messages: Korean by default, English for an English locale, Korean as the fallback', () => {
+  const { t, MESSAGES } = require('../lib/messages');
+  assert.equal(t('run.interrupted.restart', 'ko-KR'), MESSAGES.ko['run.interrupted.restart']);
+  assert.match(t('run.interrupted.restart', 'en-US'), /^The app restarted/);
+  assert.equal(t('run.interrupted.unknown'), MESSAGES.ko['run.interrupted.unknown']);
+  assert.deepEqual(Object.keys(MESSAGES.en).sort(), Object.keys(MESSAGES.ko).sort(), 'every key in both languages');
+  assert.equal(t('no.such.key', 'en'), 'no.such.key');
 });

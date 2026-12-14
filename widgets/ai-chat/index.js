@@ -140,6 +140,7 @@ function create(ctx, deps = {}) {
   }
 
   const controller = createChatController({
+    locale: () => ctx.app?.locale?.() || 'ko',
     runner,
     sessions,
     getKey: () => secrets().get(KEY_ID),

@@ -316,7 +316,7 @@ start() {
 
 | 규칙 | 내용 |
 |---|---|
-| 이름·개수 | `^[a-z][a-z0-9_]{0,40}$`, 위젯마다 20개까지. 같은 이름·`run` 없는 항목은 빠짐 |
+| 이름·개수 | `^[a-z][a-z0-9_]{0,40}$`, 위젯마다 32개까지. 같은 이름·`run` 없는 항목은 빠짐 |
 | 입력 | 엔진이 먼저 검사: 64KB, `type`(string·integer·number·boolean·array), `required`, `additionalProperties: false`, `maxLength`·`minLength`·`minimum`·`maximum`·`maxItems`·`enum`. 위젯도 다시 검사하세요(남이 만든 값) |
 | 결과 | `{ data }`를 JSON 글자로 돌려줌, **12,000자**를 넘으면 엔진이 오류로 바꿈(위젯이 잘라서 이어 받게: `offset`·`next_offset`). 던진 오류의 `message`만 앱에 감(경로·스택 없이) |
 | 시간 | 10초 |

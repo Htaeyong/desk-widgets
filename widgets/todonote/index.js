@@ -101,7 +101,10 @@ function create(ctx, deps = {}) {
   };
   // The note folder is always on this PC (the user's choice or the default); sync never moves it (#108).
   const notesDir = () => settings().notesDir || S.defaultNotesDir(E().app.getPath('documents'));
-  const colorOf = (id) => memoState(id).color || settings().defaultColor;
+  const colorOf = (id) => memoState(id).color || S.fallbackColor(settings().defaultColor);
+  // #141: every note this widget creates takes its colour from here, so "random" applies to all ways of making one.
+  let lastNewColor = null;
+  const nextNewColor = () => (lastNewColor = S.newNoteColor(settings().defaultColor, lastNewColor));
   const alive = (win) => win && !win.isDestroyed();
   const send = (win, name, payload) => alive(win) && win.webContents.send(`${CHANNEL}:event`, name, payload);
 
@@ -454,7 +457,7 @@ function create(ctx, deps = {}) {
   async function newMemo(near = null) {
     const m = await library.create({ title: F.DEFAULT_TITLE });
     created.add(m.id);
-    setMemoState(m.id, { autoTitle: true, color: settings().defaultColor });
+    setMemoState(m.id, { autoTitle: true, color: nextNewColor() });
     openMemo(m.id, { focus: true, near });
     pushList();
     return m.id;
@@ -793,7 +796,7 @@ function create(ctx, deps = {}) {
       return { ok: true, result: { existing: true, id: existing.id, title: existing.title } };
     }
     const m = await library.create({ title: n.title, body: n.body, fm: n.fm });
-    setMemoState(m.id, { autoTitle: false, color: settings().defaultColor });
+    setMemoState(m.id, { autoTitle: false, color: nextNewColor() });
     openMemo(m.id, { focus: true });
     todosChanged(m.id);
     return { ok: true, result: { existing: false, id: m.id, title: m.title } };
@@ -856,7 +859,7 @@ function create(ctx, deps = {}) {
     let lists = 0;
     for (const n of plan) {
       const m = await library.create({ title: n.title, body: n.body, fm: n.fm, folder: n.folder });
-      setMemoState(m.id, { autoTitle: false, color: settings().defaultColor });
+      setMemoState(m.id, { autoTitle: false, color: nextNewColor() });
       if (n.kind === 'list') lists++;
       else notes++;
     }
@@ -1054,7 +1057,7 @@ function create(ctx, deps = {}) {
         fm = T.duePatch({ due: D.formatDueValue(r.due), repeat: r.rule ? D.formatRepeat(r.rule) : undefined });
       }
       const m = await library.create({ title: input.title, body: input.body ? `${String(input.body).replace(/\r\n?/g, '\n').replace(/\s+$/, '')}\n` : '', fm });
-      setMemoState(m.id, { autoTitle: false, color: settings().defaultColor });
+      setMemoState(m.id, { autoTitle: false, color: nextNewColor() });
       todosChanged(m.id);
       return {
         data: { ok: true, note: mcpItem(m.id) },
@@ -1853,7 +1856,7 @@ function create(ctx, deps = {}) {
         .replace(/\.(md|txt)\s*$/i, ''),
     );
     const created = await library.create({ title });
-    setMemoState(created.id, { autoTitle: false, color: settings().defaultColor });
+    setMemoState(created.id, { autoTitle: false, color: nextNewColor() });
     openMemo(created.id, { focus: true, near: win });
     pushList();
     return { ok: true, created: true };
@@ -2175,7 +2178,7 @@ function create(ctx, deps = {}) {
       opacity: s.opacity,
       defaultColor: s.defaultColor,
       fontSize: s.fontSize,
-      colors: S.COLORS.map((c) => ({ id: c, name: S.COLOR_NAMES[c] })),
+      colors: [...S.COLORS.map((c) => ({ id: c, name: S.COLOR_NAMES[c] })), { id: S.RANDOM_COLOR, name: S.RANDOM_COLOR_NAME }],
       snoozeMinutes: s.snoozeMinutes,
       allDayRemind: s.allDayRemind,
       reopenRepeat: s.reopenRepeat,

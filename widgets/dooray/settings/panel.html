@@ -62,9 +62,16 @@
 
 <fieldset>
   <legend>AI 도우미 연결</legend>
-  <p class="hint">Desk Widgets 위젯 관리 창의 "AI 도우미 연결"을 켜면 AI 앱(Claude 등)이 두레이 업무를 읽습니다. 아래를 켜면 AI가 부를 때 두레이에 직접 물어 더 볼 수 있습니다(읽기만).</p>
+  <p class="hint">Desk Widgets 위젯 관리 창의 "AI 도우미 연결"을 켜면 AI 앱(Claude 등)이 두레이 업무를 읽습니다. 아래 조회 스위치를 켜면 AI가 부를 때 두레이에 직접 물어 더 볼 수 있습니다. 쓰기는 별도 허용과 매번 알림 카드 승인이 필요합니다.</p>
   <label class="check"><input id="aiLiveTools" type="checkbox" /> 위키·드라이브(파일 목록)·캘린더도 보여 주기</label>
-  <label class="check"><input id="aiFileContent" type="checkbox" /> 드라이브 파일·위키 첨부의 내용도 넘기기 (글자 파일, 1MB까지)</label>
+  <label class="check"><input id="aiFileContent" type="checkbox" /> 드라이브 파일·위키 첨부·업무 첨부의 내용도 넘기기 (글자 파일 읽기, 원본은 알림 카드에서 받기를 눌러야 받음)</label>
+  <label class="check"><input id="aiTaskTools" type="checkbox" /> <span id="aiTaskToolsLabel">업무 프로젝트·기간별 업무·본문·댓글 조회 허용 (숨긴 프로젝트와 완료 업무 포함)</span></label>
+  <label><span id="aiTaskLimitLabel">AI 업무 조회 요청 한도 (분당)</span> <input id="aiTaskRequestsPerMinute" type="number" min="1" max="60" /></label>
+  <label><span>AI가 읽는 글자 파일 크기 한도 (KB)</span> <input id="aiFileTextMaxKb" type="number" min="64" max="10240" /></label>
+  <label><span>AI 원본 받기 크기 한도 (MB)</span> <input id="aiFileFetchMaxMb" type="number" min="1" max="100" /></label>
+  <p class="hint">업무 첨부는 "업무 … 조회 허용"과 "내용도 넘기기"를 모두 켜야 AI가 읽거나 받을 수 있습니다. 원본은 한 번에 하나씩, 매번 알림 카드에서 받기를 눌러야 받습니다.</p>
+  <p id="aiWriteHint" class="hint">AI 글쓰기 허용 프로젝트 (기본: 없음). 엔진의 AI 도우미 쓰기 허용도 켜야 합니다. 올리기 전에 매번 알림 카드에서 전체 내용을 확인합니다.</p>
+  <div id="aiWriteProjectList" class="project-list"></div>
   <p class="hint"><strong>주의:</strong> AI 앱은 읽은 내용을 자기 서비스(Claude는 Anthropic)로 보냅니다. 위키 글·일정·파일 내용 같은 회사 정보가 회사 밖으로 나갈 수 있으니, 회사 보안 규정을 확인한 뒤 켜세요. 파일 내용은 꼭 필요할 때만 켜기를 권합니다.</p>
 </fieldset>
 

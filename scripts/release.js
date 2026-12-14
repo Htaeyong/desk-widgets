@@ -7,6 +7,7 @@
 // Usage: npm run release -- <engine|widget id> <notes.md> [options]   (build first: npm run dist / npm run widget -- widgets/<id>)
 //   --dry-run     show tag, commits and what each side would do; change nothing
 //   --replace     rebuilt same version: replace notes and installer on both sides
+//   --update-notes  existing release: update only the notes (e.g. to add the SHA-256 section), keep the installer
 //   --no-github   Gitea only (--github is the default when GITHUB_OWNER/REPO/TOKEN are in .env)
 //   --env <file>  read .env from another file (default: .env here)
 // The Gitea tag is created at the current commit (HEAD), which must already be pushed. The GitHub tag points at
@@ -17,6 +18,8 @@
 // From #109 an internal test version (X.Y.Z-test.N, any semver prerelease) is released on Gitea only, as a
 // prerelease: no GitHub release and no site/releases.json record (--github with such a version is refused).
 // From #111 the same holds for a widget before its official release (0.0.x, e.g. todonote 0.0.1).
+// The notes on both sides end with the installer's SHA-256 (withChecksum), so a user can check a download against
+// the release text itself; GitHub also shows its own digest next to the file.
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
@@ -190,14 +193,17 @@ function headCommit() {
  * github, envFile, log, fetchFn }. Returns { gitea, github } results of ensureRelease.
  */
 async function releaseProduct(product, opts = {}) {
-  const { notesFile, dryRun = false, replace = false, log = console.log, fetchFn = fetch } = opts;
+  const { notesFile, dryRun = false, replace = false, updateNotes = false, log = console.log, fetchFn = fetch } = opts;
   const info = productInfo(product);
   if (/^v\d/.test(info.tag)) throw new Error(`refusing old-style tag ${info.tag}`);
   if (!notesFile || !fs.existsSync(notesFile)) throw new Error(`Missing release notes ${notesFile || ''} for ${info.tag}`);
-  const body = fs.readFileSync(notesFile, 'utf8');
+  const rawBody = fs.readFileSync(notesFile, 'utf8');
   const built = fs.existsSync(info.asset);
   if (!built && !dryRun) throw new Error(`Missing ${path.relative(root, info.asset)} (build it first)`);
   const asset = { file: info.asset, name: path.basename(info.asset), size: built ? fs.statSync(info.asset).size : null };
+  // Hash the exact file both sides get, before uploading it; the notes on both sides name it.
+  const sha256 = built ? await sha256File(info.asset) : null;
+  const body = withChecksum(rawBody, asset.name, sha256);
 
   const { env, fileValues } = loadEnv(opts.envFile);
   if (info.giteaOnly && opts.github) throw new Error(`${info.tag} is an internal test version or a widget before its official release (0.0.x): GitHub takes public versions only (drop --github)`);
@@ -224,7 +230,7 @@ async function releaseProduct(product, opts = {}) {
   if (github) {
     const ghRepo = { owner: env.GITHUB_OWNER, repo: env.GITHUB_REPO };
     const side = githubSide({ ...ghRepo, token: env.GITHUB_TOKEN, fetchFn });
-    const notes = publicNotes(body, notesFile, { fileValues, gh: ghRepo });
+    const notes = withChecksum(publicNotes(rawBody, notesFile, { fileValues, gh: ghRepo }), asset.name, sha256);
     let target = null;
     try {
       target = await findGithubCommit(side, source, { isEquivalent: (a, b) => samePublicTree(a, b, ghRepo) });
@@ -236,12 +242,9 @@ async function releaseProduct(product, opts = {}) {
     gh = { side, notes, target };
   }
 
-  // Hash the exact file both sides get, before uploading it.
-  const sha256 = built ? await sha256File(info.asset) : null;
-
   const result = {};
   log(`Gitea: ${info.tag} at ${source.slice(0, 7)}`);
-  result.gitea = await ensureRelease(gitea, { tag: info.tag, title: info.title, body, asset, target: source, prerelease: info.giteaOnly, replace, dryRun, log });
+  result.gitea = await ensureRelease(gitea, { tag: info.tag, title: info.title, body, asset, target: source, prerelease: info.giteaOnly, replace, updateNotes, dryRun, log });
   if (gh) {
     result.github = await ensureRelease(gh.side, {
       tag: info.tag,
@@ -251,6 +254,7 @@ async function releaseProduct(product, opts = {}) {
       target: gh.target?.sha || null,
       latest: isLatest(product),
       replace,
+      updateNotes,
       dryRun,
       log,
     });
@@ -270,13 +274,22 @@ async function releaseProduct(product, opts = {}) {
   return result;
 }
 
+/** Release notes with a closing section that names the installer and its SHA-256 (none while there is no hash). */
+function withChecksum(body, name, sha256) {
+  const text = String(body).replace(/\s+$/, '');
+  if (!sha256) return `${text}\n`;
+  const code = (s) => '`' + s + '`';
+  return `${text}\n\n### 파일 확인 (SHA-256)\n\n- ${code(name)}: ${code(sha256)}\n- PowerShell: ${code(`Get-FileHash .\\${name}`)}\n`;
+}
+
 function parseArgs(argv) {
-  const opts = { dryRun: false, replace: false, github: undefined, envFile: undefined };
+  const opts = { dryRun: false, replace: false, updateNotes: false, github: undefined, envFile: undefined };
   const rest = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--dry-run') opts.dryRun = true;
     else if (a === '--replace') opts.replace = true;
+    else if (a === '--update-notes') opts.updateNotes = true;
     else if (a === '--github') opts.github = true;
     else if (a === '--no-github') opts.github = false;
     else if (a === '--env') {
@@ -292,7 +305,7 @@ function parseArgs(argv) {
 async function main() {
   const { opts, rest } = parseArgs(process.argv.slice(2));
   const [product, notesFile] = rest;
-  if (!product || !notesFile) throw new Error('Usage: npm run release -- <engine|widget id> <notes.md> [--dry-run] [--replace] [--no-github] [--env <file>]');
+  if (!product || !notesFile) throw new Error('Usage: npm run release -- <engine|widget id> <notes.md> [--dry-run] [--replace] [--update-notes] [--no-github] [--env <file>]');
   await releaseProduct(product, { ...opts, notesFile });
 }
 
@@ -303,4 +316,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { compareVersions, productInfo, isLatest, sha256File, recordRelease, githubAssetMatches, githubDownloadUrl, RELEASES_FILE, loadEnv, hasGithub, publicNotes, samePublicTree, releaseProduct, parseArgs };
+module.exports = { compareVersions, productInfo, isLatest, sha256File, recordRelease, githubAssetMatches, githubDownloadUrl, RELEASES_FILE, loadEnv, hasGithub, publicNotes, samePublicTree, releaseProduct, parseArgs, withChecksum };

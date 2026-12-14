@@ -63,24 +63,25 @@ function trustedRedirect(location, apiBase) {
 function createClient({ apiBase = 'https://api.dooray.com', token, timeoutMs = 15000, maxRetries = MAX_RETRIES }) {
   if (!token) throw new Error('Dooray API token is not set');
 
-  async function send(url, { redirect = 'follow' } = {}) {
+  async function send(url, { redirect = 'follow', method = 'GET', body } = {}) {
     for (let attempt = 0; ; attempt++) {
       await acquire();
       let res;
       try {
         res = await fetch(url, {
-          method: 'GET',
+          method,
           headers: {
             Authorization: `dooray-api ${token}`,
             'Content-Type': 'application/json',
           },
           redirect,
+          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
           signal: AbortSignal.timeout(timeoutMs),
         });
       } finally {
         release();
       }
-      if (res.status !== 429 || attempt >= maxRetries) return res;
+      if (res.status !== 429 || attempt >= (method === 'GET' ? maxRetries : 0)) return res;
       await sleep(retryDelayMs(res, attempt));
     }
   }
@@ -154,6 +155,21 @@ function createClient({ apiBase = 'https://api.dooray.com', token, timeoutMs = 1
     return body;
   }
 
+  /** One approved write. A redirect is refused so credentials cannot reach another host. */
+  async function write(method, pathname, payload) {
+    const url = new URL(pathname, apiBase);
+    const res = await send(url, { redirect: 'manual', method, body: payload });
+    const raw = await res.text();
+    let body;
+    try { body = JSON.parse(raw); } catch { body = null; }
+    if (!res.ok || body?.header?.isSuccessful === false) {
+      const error = new Error(`Dooray API ${res.status} for ${url.pathname}`);
+      error.status = res.ok ? 400 : res.status;
+      throw error;
+    }
+    return body;
+  }
+
   // Fetches every page of a list endpoint, stopping at maxItems.
   async function requestAll(pathname, query = {}, { pageSize = 100, maxItems = 1000 } = {}) {
     const items = [];
@@ -184,6 +200,8 @@ function createClient({ apiBase = 'https://api.dooray.com', token, timeoutMs = 1
 
   return {
     request,
+    post: (pathname, payload) => write('POST', pathname, payload),
+    put: (pathname, payload) => write('PUT', pathname, payload),
     requestAll,
     requestBytes,
     openFile,

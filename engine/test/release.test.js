@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path');
-const { productInfo } = require('../../scripts/release');
+const { productInfo, withChecksum, parseArgs } = require('../../scripts/release');
 const { productOrder } = require('../../scripts/release-all');
 const { isFrozen, frozenOf, isGiteaOnly, isUnreleasedWidget } = require('../../scripts/version');
 
@@ -30,15 +30,15 @@ test('release: unknown products are refused', () => {
 
 test('current versions per product (#38; only changed products advance)', () => {
   const expected = {
-    engine: '1.1.5', // #134 sync tab, #120 MCP bridge, #124/#125 sync, #129 confirmQuit, #130 card onClose (API 1.11)
-    dooray: '1.1.4', // #121 MCP tools, #131 wiki, drive, calendar reads, fetch_file
+    engine: '1.1.6', // #143, #145 Dooray AI edit approval preview and MCP tool cap
+    dooray: '1.1.5', // #143, #147 task attachments, one original at a time, #145 Dooray AI task edits and workflow changes
     mail: '1.1.3', // #121 MCP tools
     calendar: '1.1.4', // #133 locked notes out of AI tools, // #121-#123, #128 keeps a note's deadline as an event
     todo: '1.1.1',
     'system-monitor': '1.1.0',
     memo: '1.1.1',
     clock: '1.1.3', // #121 MCP tools, #130 alarm sound
-    todonote: '1.1.5', // #133, #137 word wrap per note, // #120, #124, #128 asks about the calendar when deleting
+    todonote: '1.1.6', // #141 random new-note colour, // #133, #137 word wrap per note, // #120, #124, #128 asks about the calendar when deleting
   };
   for (const [product, version] of Object.entries(expected)) assert.equal(productInfo(product).version, version, product);
 });
@@ -76,4 +76,14 @@ test('frozenOf: checks the widget.json "frozen" block', () => {
   assert.throws(() => frozenOf(m({ since: '1.0.0', successor: 'memo' })), /stays at frozen.since/);
   assert.throws(() => frozenOf(m({ since: '1.1.0', successor: 'todo' })), /another widget id/);
   assert.throws(() => frozenOf(m({ since: '1.1.0', successor: '../memo' })), /another widget id/);
+});
+
+test('release notes end with the installer SHA-256; none before the file is built', () => {
+  const hash = 'ab'.repeat(32);
+  const notes = withChecksum('## Title\n\nbody\n\n', 'DeskWidgets-Setup-9.9.9.exe', hash);
+  assert.match(notes, /^## Title\n\nbody\n\n### 파일 확인 \(SHA-256\)\n\n/);
+  assert.ok(notes.includes(`- \`DeskWidgets-Setup-9.9.9.exe\`: \`${hash}\``));
+  assert.ok(notes.includes('Get-FileHash .\\DeskWidgets-Setup-9.9.9.exe'));
+  assert.equal(withChecksum('## Title\n\nbody\n', 'x.exe', null), '## Title\n\nbody\n');
+  assert.equal(parseArgs(['engine', 'n.md', '--update-notes']).opts.updateNotes, true);
 });

@@ -14,7 +14,7 @@ const os = require('os');
 const path = require('path');
 
 const TOOL_NAME_RE = /^[a-z][a-z0-9_]{0,40}$/;
-const MAX_TOOLS = 20;
+const MAX_TOOLS = 32;
 const MAX_INPUT_BYTES = 64 * 1024;
 const MAX_RESULT_CHARS = 12000;
 const MAX_MESSAGE = 1024 * 1024;

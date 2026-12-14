@@ -99,8 +99,8 @@ test('settings: off unless turned on, writes off unless allowed, per widget read
     { enabled: false, allowWrites: false, widgets: { todonote: { read: true, write: false } } });
 });
 
-test('tool declarations are cleaned: name rule, duplicates, at most 20, a run function', () => {
-  const many = Array.from({ length: 25 }, (_, i) => ({ name: `t${i}`, run() {} }));
+test('tool declarations are cleaned: name rule, duplicates, at most 32, a run function', () => {
+  const many = Array.from({ length: 40 }, (_, i) => ({ name: `t${i}`, run() {} }));
   assert.equal(cleanTools(many).length, LIMITS.MAX_TOOLS);
   assert.deepEqual(cleanTools([{ name: 'Bad-Name', run() {} }, { name: 'ok', run() {} }, { name: 'ok', run() {} }, { name: 'norun' }]).map((t) => t.name), ['ok']);
 });

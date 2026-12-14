@@ -171,11 +171,12 @@ async function findGithubCommit(side, sourceSha, { branch = 'main', isEquivalent
  *   release, no file      -> upload the installer (finishes a failed run)       ("completed")
  *   release + same size   -> nothing                                            ("complete")
  *   --replace             -> update title/notes, delete and upload the file    ("replaced")
+ *   updateNotes           -> first update title/notes when they differ (the file stays), then as above
  * A file of another size without --replace is an error. dryRun only reads and reports.
  * asset: { file, name, size } (size null when not built yet, dry run only).
  * prerelease: an internal test version (#109): a Gitea prerelease; GitHub refuses it, also in a dry run.
  */
-async function ensureRelease(side, { tag, title, body, asset, target, latest = false, prerelease = false, replace = false, dryRun = false, log = console.log }) {
+async function ensureRelease(side, { tag, title, body, asset, target, latest = false, prerelease = false, replace = false, updateNotes = false, dryRun = false, log = console.log }) {
   const L = side.label;
   if (L === 'GitHub' && (prerelease || isPrereleaseTag(tag))) throw new Error(`GitHub: ${tag} is an internal test version; GitHub releases take public versions (X.Y.Z) only`);
   const upload = async (release) => {
@@ -216,7 +217,14 @@ async function ensureRelease(side, { tag, title, body, asset, target, latest = f
     await upload(release);
     return 'replaced';
   }
-  if (normalize(release.body) !== normalize(body)) log(`${L}: notes of ${tag} differ from the file (use --replace to update them)`);
+  if (normalize(release.body) !== normalize(body)) {
+    if (!updateNotes) log(`${L}: notes of ${tag} differ from the file (use --update-notes or --replace to update them)`);
+    else if (dryRun) log(`${L}: would update the notes of ${tag}`);
+    else {
+      release = { ...release, ...(await side.update(release, { title, body, latest, prerelease })) };
+      log(`${L}: updated the notes of ${tag}`);
+    }
+  }
   if (current && (asset.size == null || current.size === asset.size)) {
     log(`${L}: ${tag} already has ${asset.name}`);
     return 'complete';

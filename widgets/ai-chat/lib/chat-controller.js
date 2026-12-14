@@ -13,6 +13,7 @@ const { SUMMARY_REQUEST, parseSummary, wrapRecipe, promptWithRecipes, systemNote
 const { RECIPE_ID, MAX_TITLE } = require('./recipes');
 const { attachmentNote, imageType, ATTACH_DIR } = require('./attachments');
 const { FETCH_TOOL } = require('./cards');
+const { t } = require('./messages');
 
 const FETCH_TOOLS = new Set([FETCH_TOOL, `${FETCH_TOOL}_status`]);
 const FETCH_MAX = 20 * 1024 * 1024;
@@ -47,7 +48,7 @@ const ARM_MS = 400; // a card cannot be answered this soon after it appears, so 
  * @param {object} o.memory  lib/memory.js: what the user approved to keep, given to every run
  * @param {object} o.attachments  lib/attachments.js; o.attachNoticeSeen() says whether the user saw that attachments go to Anthropic
  */
-function createChatController({ runner, sessions, getKey, settings, rememberFolder, knowsFolder, gate, emit, defaultDir, runsFile, mcp, alert = () => {}, now = Date.now, budget, recipes, memory, attachments, attachNoticeSeen = () => true }) {
+function createChatController({ runner, sessions, getKey, settings, rememberFolder, knowsFolder, gate, emit, defaultDir, runsFile, mcp, alert = () => {}, now = Date.now, budget, recipes, memory, attachments, attachNoticeSeen = () => true, locale = () => 'ko' }) {
   const running = new Map(); // session id -> { handle, stopRequested }
   const queue = []; // [{ sessionId, prompt }]
   let notices = [];
@@ -269,6 +270,13 @@ function createChatController({ runner, sessions, getKey, settings, rememberFold
   const dropRun = (sessionId) => writeRuns(readRuns().filter((r) => r.sessionId !== sessionId));
 
   /**
+   * A run still in the record when the app started again (#148): "restart" when the widget was stopped normally while it
+   * ran (stopAll marked it, e.g. quitting or an update installer that closed the app gracefully), else "unknown" (killed,
+   * crashed or power lost: the app cannot tell these apart). The text is kept as it was shown, so history stays literal.
+   */
+  const interruptedText = (run) => t(run.endedBy === 'app-stop' ? 'run.interrupted.restart' : 'run.interrupted.unknown', locale());
+
+  /**
    * After a crash: says so when a process from the last time is still ours. It is never stopped from here, because a pid
    * alone may by now be someone else's and the user may want it to finish (design 14.2).
    */
@@ -280,7 +288,7 @@ function createChatController({ runner, sessions, getKey, settings, rememberFold
     for (const run of runs) {
       if (sessions.get(run.sessionId)?.status === 'running') {
         sessions.update(run.sessionId, { status: 'interrupted' });
-        sessions.append(run.sessionId, { k: 'err', kind: 'interrupted', text: '앱이 비정상으로 끝나 이 작업의 결과를 받지 못했습니다.' });
+        sessions.append(run.sessionId, { k: 'err', kind: 'interrupted', key: run.endedBy === 'app-stop' ? 'run.interrupted.restart' : 'run.interrupted.unknown', text: interruptedText(run) });
       }
       const seen = await runner.inspect({ pid: run.pid, marker: run.marker });
       if (seen.ours) found.push({ kind: 'leftover', pid: run.pid, sessionId: run.sessionId, message: `지난번 작업의 Claude Code 프로세스(PID ${run.pid})가 아직 실행 중입니다. 위젯은 건드리지 않았습니다. 필요하면 작업 관리자에서 끝내 주세요.` });
@@ -791,6 +799,11 @@ function createChatController({ runner, sessions, getKey, settings, rememberFold
     checkLeftovers,
     anyRunning: () => running.size > 0 || queue.length > 0,
     stopAll() {
+      // #148: mark what was running as ended by a normal stop before the processes go, so the next start can say so.
+      try {
+        const active = new Set(running.keys());
+        if (active.size) writeRuns(readRuns().map((r) => (active.has(r.sessionId) ? { ...r, endedBy: 'app-stop' } : r)));
+      } catch { /* the record is a hint only; next start then says "restarted or ended unexpectedly" */ }
       queue.length = 0;
       for (const sessionId of running.keys()) closeCards(sessionId);
       for (const slot of running.values()) {
