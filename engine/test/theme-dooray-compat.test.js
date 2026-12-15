@@ -38,7 +38,7 @@ test('window.dooray: existing names and channels plus the opt-in Todo action', a
     openCategoryManager: 'function',
     addToTodo: 'function',
     categories: { create: 'function', update: 'function', move: 'function', remove: 'function', setTaskCategories: 'function', removeClosed: 'function' },
-    window: { close: 'function', togglePin: 'function', getState: 'function', setSize: 'function' },
+    window: { close: 'function', togglePin: 'function', getState: 'function', minimize: 'function', onTaskbarChange: 'function', setSize: 'function' }, // #149 minimize
   });
 
   const channels = [];
@@ -61,6 +61,7 @@ test('window.dooray: existing names and channels plus the opt-in Todo action', a
     () => api.window.close(),
     () => api.window.togglePin(),
     () => api.window.getState(),
+    () => api.window.minimize(),
     () => api.window.setSize(10, 10),
   ]) {
     await record(fn);
@@ -83,6 +84,7 @@ test('window.dooray: existing names and channels plus the opt-in Todo action', a
     'theme:window-close',
     'theme:window-toggle-pin',
     'theme:window-state',
+    'theme:window-minimize',
     'theme:window-set-size',
   ]);
   // Every channel the page uses is answered by the engine (registered once the host exists).
@@ -213,7 +215,9 @@ test('Dooray calls: context, data calls, project widgets, pin and close behave a
   assert.deepEqual((await stub.invoke('theme:get-context', project)).projectId, '42');
   assert.equal(await stub.invoke('theme:window-toggle-pin', project), true);
   assert.deepEqual(store.load().projectWidgets, [{ projectId: '42', pinned: true }]);
-  assert.deepEqual(await stub.invoke('theme:window-state', project), { pinned: true });
+  assert.deepEqual(await stub.invoke('theme:window-state', project), { pinned: true, taskbar: false });
+  // #149: no taskbar button (the default here): minimize does nothing.
+  assert.equal(await stub.invoke('theme:window-minimize', project), false);
   await stub.invoke('theme:window-close', project);
   assert.deepEqual(store.load().projectWidgets, [], 'closing a project widget forgets it');
   await stub.invoke('theme:window-close', overview);

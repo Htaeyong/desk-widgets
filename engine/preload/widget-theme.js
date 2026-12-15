@@ -67,7 +67,17 @@ contextBridge.exposeInMainWorld('widget', {
     /** Main window: turns the widget off. Another window: closes it. Preview: closes the preview. */
     close: () => windowCall('close'),
     togglePin: () => windowCall('toggle-pin'),
+    /** { pinned, taskbar }: taskbar is true while this window has a taskbar button (engine 1.1.7, #149). */
     getState: () => windowCall('state'),
+    /** Minimizes to the taskbar; does nothing (false) while the window has no taskbar button (#149). */
+    minimize: () => windowCall('minimize'),
+    /** callback({ taskbar }) when the widget manager setting changes (#149). Returns an unsubscribe function. */
+    onTaskbarChange: (callback) => {
+      if (typeof callback !== 'function') throw new TypeError('onTaskbarChange requires a function');
+      const listener = (_e, state) => callback(state);
+      ipcRenderer.on('theme:taskbar', listener);
+      return () => ipcRenderer.removeListener('theme:taskbar', listener);
+    },
     setSize: (width, height) => windowCall('set-size', Number(width), Number(height)),
     /** The right-click menu (the widget's items, then settings / widget manager / turn off / quit). */
     openMenu: () => windowCall('menu'),

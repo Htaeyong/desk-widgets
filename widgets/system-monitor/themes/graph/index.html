@@ -9,7 +9,7 @@
 </head>
 <body data-layout="graph">
   <main class="monitor">
-    <header class="head"><strong data-i18n="title"></strong><span id="status"></span><button id="settings" type="button" aria-label="Settings">⚙</button></header>
+    <header class="head"><strong data-i18n="title"></strong><span id="status"></span><span class="head-tools"><button id="settings" type="button" aria-label="Settings">⚙</button><button type="button" data-widget-minimize hidden>−</button></span></header>
     <div class="body">
       <section class="metric"><div class="row"><span data-i18n="cpu"></span><b id="cpuValue" class="value"></b></div><div class="track"><div id="cpuBar" class="fill"></div></div><svg class="graph" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polyline id="cpuGraph" points="" /></svg><div id="cores"></div></section>
       <section class="metric"><div class="row"><span data-i18n="memory"></span><b id="memoryValue" class="value"></b></div><div class="track"><div id="memoryBar" class="fill"></div></div></section>
@@ -22,5 +22,6 @@
     </div>
   </main>
   <script src="monitor.js"></script>
+  <script src="minimize.js"></script>
 </body>
 </html>

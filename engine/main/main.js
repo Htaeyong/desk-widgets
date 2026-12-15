@@ -22,6 +22,7 @@ const { SystemMetrics } = require('./system-metrics');
 const { WindowOcclusion } = require('./window-occlusion');
 const { NotificationCenter } = require('./notifications');
 const { DesktopKeeper, DesktopAnchor } = require('./desktop');
+const { TaskbarButtons } = require('./taskbar');
 const { migrateLegacy } = require('./migrate');
 const { UpdateManager, UpdateScheduler } = require('./updates');
 const { WidgetPicker } = require('./widget-picker');
@@ -135,6 +136,9 @@ let tray;
 let notifications;
 let desktopAnchor;
 let desktopKeeper;
+let taskbar; // taskbar buttons of widget windows (#149)
+const appWindowWidgets = new Set(); // widgets that opened a normal app window, always in the taskbar (#149)
+const taskbarListeners = new Map(); // widget id -> Set of ctx.taskbar.onChange callbacks (engine API 1.12)
 let widgets;
 let watcher;
 let updates;
@@ -287,7 +291,8 @@ function managerState() {
     engineApi: ENGINE_API,
     widgetsDir: widgetsDir(),
     engine: { ...engine, limits: settings.LIMITS },
-    widgets: widgets.list(),
+    // #149: a widget whose window is a normal app window always has its taskbar button; the manager says so.
+    widgets: widgets.list().map((w) => (appWindowWidgets.has(w.id) ? { ...w, taskbarFixed: true } : w)),
     updates: updates?.snapshot() || null,
     picker: picker?.snapshot() || null,
   };
@@ -302,6 +307,22 @@ function refreshUi() {
 function openSetupFor(ids) {
   if (flags.mockData) return;
   for (const id of ids) if (widgets.needsSetup(id)) openWidgetSettings(id);
+}
+
+/** #149: taskbar buttons for one widget's windows, applied right away (PC-only setting). */
+function setTaskbar(id, on) {
+  const s = settings.load();
+  settings.save({ taskbar: { ...s.taskbar, [id]: Boolean(on) } });
+  taskbar?.refresh(id);
+  themeHosts.get(id)?.notifyTaskbar();
+  for (const fn of taskbarListeners.get(id) || []) {
+    try {
+      fn(Boolean(on));
+    } catch (err) {
+      console.error(`taskbar listener ${id}: ${err.message}`);
+    }
+  }
+  refreshUi();
 }
 
 async function setEnabled(id, enabled) {
@@ -417,6 +438,8 @@ function widgetServices(ctx) {
     win.once('closed', off);
     return win;
   };
+  // #149: every desktop window of the widget gets the widget's taskbar group and, when shown there, a button.
+  const taskbarWindow = (win) => taskbar?.attach(win, ctx.id) || win;
   // Right-click menu of a widget window: the widget's items, then the engine's.
   const popupMenu = (win, items = []) =>
     Menu.buildFromTemplate([
@@ -475,6 +498,7 @@ function widgetServices(ctx) {
     openExternal: (url) => shell.openExternal(url),
     confirm: async (win, options) => (await dialog.showMessageBox(win, options)).response,
     openAppWindow: ({ html, preload, query, title, width, height, minWidth, minHeight }) => {
+      appWindowWidgets.add(ctx.id);
       const win = new BrowserWindow(appWindowOptions({ title, width, height, minWidth, minHeight, preload }));
       win.setMenu(null);
       win.loadFile(html, query ? { query } : undefined);
@@ -482,7 +506,7 @@ function widgetServices(ctx) {
       untilStop(win);
       return win;
     },
-    createWidgetWindow: (opts) => untilStop(createWidgetWindow(opts)),
+    createWidgetWindow: (opts) => untilStop(taskbarWindow(createWidgetWindow(opts))),
     // The same window in one renderer process shared by this widget's shared windows (#109): resolves to the window.
     // If that process crashes, each window's webContents gets 'render-process-gone' and the widget reopens it.
     createSharedWidgetWindow: async (opts) => {
@@ -493,9 +517,22 @@ function widgetServices(ctx) {
           windowGroup = null;
         });
       }
-      return untilStop(await createSharedWidgetWindow(windowGroup, opts));
+      return untilStop(taskbarWindow(await createSharedWidgetWindow(windowGroup, opts)));
     },
     popupMenu,
+    // Engine API 1.12 (#149): whether this widget's windows have taskbar buttons, and when that changes.
+    taskbar: {
+      shows: () => widgets.showsInTaskbar(ctx.id),
+      onChange: (fn) => {
+        if (typeof fn !== 'function') return () => {};
+        if (!taskbarListeners.has(ctx.id)) taskbarListeners.set(ctx.id, new Set());
+        const set = taskbarListeners.get(ctx.id);
+        set.add(fn);
+        const off = () => set.delete(fn);
+        ctx.onStop(off);
+        return off;
+      },
+    },
     useThemes: (opts) => {
       // widget.json "themes" gives the defaults of a widget with its own theme contract (#57).
       const declared = ctx.manifest.themes || {};
@@ -513,6 +550,8 @@ function widgetServices(ctx) {
         // The overview's close button turns the widget off; the engine (tray) keeps running.
         onQuitRequest: disable,
         beforeFocus: (win) => desktopAnchor?.detach(win),
+        onWindow: taskbarWindow,
+        taskbarShown: () => widgets.showsInTaskbar(ctx.id),
         onThemeApplied: (id) => settingsWindows.get(ctx.id)?.webContents.send('settings:widget-event', ctx.id, 'theme-applied', id),
       });
       themeHosts.set(ctx.id, host);
@@ -540,6 +579,13 @@ ipcMain.handle('engine:get', (event) => {
   managerSender(event);
   return managerState();
 });
+ipcMain.handle('engine:set-taskbar', (event, id, on) => {
+  managerSender(event);
+  if (!widgets.get(String(id))) return { ok: false, message: '위젯을 찾을 수 없습니다.' };
+  setTaskbar(String(id), on);
+  return { ok: true, state: managerState() };
+});
+
 ipcMain.handle('engine:set-enabled', async (event, id, enabled) => {
   managerSender(event);
   if (!widgets.get(String(id))) return { ok: false, message: '위젯을 찾을 수 없습니다.' };
@@ -830,14 +876,40 @@ app.whenReady().then(async () => {
     sources: () => ({ dirs: [widgetsDir()], folders: flags.devWidgets }),
     dataDir: (id) => path.join(app.getPath('userData'), 'widgets', id),
     getEnabledMap: () => settings.load().widgets,
+    getTaskbarMap: () => settings.load().taskbar,
     services: widgetServices,
     engineVersion: app.getVersion(),
     onTrayChange: () => refreshTray(),
   }).init();
 
+  // #149: taskbar buttons per widget; the windows a widget opens are attached in widgetServices.
+  taskbar = new TaskbarButtons({
+    shows: (id) => widgets.showsInTaskbar(id),
+    appIdOf: (id) => `${APP_ID}.widget.${id}`,
+    // The group shows the widget's name; a pinned button starts (or wakes) the engine.
+    relaunchOf: (id) => {
+      const name = widgets.get(id)?.manifest.name;
+      if (!name) return null;
+      const command = app.isPackaged ? `"${process.execPath}"` : `"${process.execPath}" "${app.getAppPath()}"`;
+      return { command, name };
+    },
+    // Read per window: an updated widget may bring a new icon.
+    iconOf: (id) => {
+      const file = widgets.iconPath(id);
+      const image = file ? nativeImage.createFromPath(file) : null;
+      return image && !image.isEmpty() ? image : null;
+    },
+    keepOnDesktop: () => settings.load().desktopMode !== 'off',
+  });
+
   // Widgets stay on the desktop after "Show desktop" (Win+D): anchor or raise mode (settings).
   const desktopWindows = () => widgets.desktopWindows();
-  desktopAnchor = new DesktopAnchor({ getWindows: desktopWindows, isEnabled: () => settings.load().desktopMode === 'anchor' });
+  desktopAnchor = new DesktopAnchor({
+    getWindows: desktopWindows,
+    isEnabled: () => settings.load().desktopMode === 'anchor',
+    onOwnerChange: (win) => taskbar.apply(win),
+    isFree: (win) => taskbar.hasButton(win),
+  });
   desktopKeeper = new DesktopKeeper({ getWindows: desktopWindows, isEnabled: () => settings.load().desktopMode === 'raise' });
 
   startUpdates();

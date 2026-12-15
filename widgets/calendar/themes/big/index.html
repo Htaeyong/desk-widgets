@@ -19,6 +19,7 @@
         <button type="button" id="refresh" class="nav sync" title="지금 새로고침 (서버에서 다시 받기)" aria-label="지금 새로고침"><svg class="sync-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M13.5 8a5.5 5.5 0 1 1-1.61-3.89" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /><path d="M12.2 1.9v2.6H9.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
         <button type="button" id="add" class="nav" title="새 일정 (날짜를 두 번 눌러도 됩니다)" hidden>+</button>
         <button type="button" id="ddayNew" class="nav" title="D-day 추가" hidden>★</button>
+        <button type="button" class="nav" data-widget-minimize hidden>−</button>
       </header>
       <section id="ddayBox" class="dday" hidden>
         <div class="dday-head">
@@ -126,5 +127,6 @@
     </main>
     <script src="model.js"></script>
     <script src="calendar.js"></script>
+    <script src="minimize.js"></script>
   </body>
 </html>

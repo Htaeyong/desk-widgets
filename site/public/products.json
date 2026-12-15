@@ -3,15 +3,15 @@
     "id": "engine",
     "name": "Desk Widgets",
     "description": "Windows 바탕화면 위젯 엔진",
-    "version": "1.1.5",
+    "version": "1.1.6",
     "engineApi": "1.11",
     "download": {
-      "version": "1.1.5",
-      "tag": "engine-v1.1.5",
-      "file": "DeskWidgets-Setup-1.1.5.exe",
-      "url": "https://github.com/Htaeyong/desk-widgets/releases/download/engine-v1.1.5/DeskWidgets-Setup-1.1.5.exe",
-      "size": 112301223,
-      "sha256": "87fcf11c45ebd9427701729b117d4bfa9b2ccd27668b0ccca06a91dc1863416e"
+      "version": "1.1.6",
+      "tag": "engine-v1.1.6",
+      "file": "DeskWidgets-Setup-1.1.6.exe",
+      "url": "https://github.com/Htaeyong/desk-widgets/releases/download/engine-v1.1.6/DeskWidgets-Setup-1.1.6.exe",
+      "size": 112301464,
+      "sha256": "3ee7bfc68d1e53ce4db0d5eab4594f738ad82139cfc85f6d8fa070bac5b2aafe"
     }
   },
   "widgets": [
@@ -20,17 +20,17 @@
       "name": "두레이 대시보드",
       "description": "두레이 프로젝트의 업무 현황과 알림을 바탕화면에서 확인합니다.",
       "productName": "DoorayWidget",
-      "version": "1.1.4",
+      "version": "1.1.5",
       "engineApi": "1.8",
       "engineMin": "1.1.1",
       "image": "img/dooray.png",
       "download": {
-        "version": "1.1.4",
-        "tag": "widget-dooray-v1.1.4",
-        "file": "DeskWidgets-DoorayWidget-Setup-1.1.4.exe",
-        "url": "https://github.com/Htaeyong/desk-widgets/releases/download/widget-dooray-v1.1.4/DeskWidgets-DoorayWidget-Setup-1.1.4.exe",
-        "size": 205554,
-        "sha256": "67533e44797b1aead552affbf929437f4f33a664cc20a0ff32b7b05bea01757e"
+        "version": "1.1.5",
+        "tag": "widget-dooray-v1.1.5",
+        "file": "DeskWidgets-DoorayWidget-Setup-1.1.5.exe",
+        "url": "https://github.com/Htaeyong/desk-widgets/releases/download/widget-dooray-v1.1.5/DeskWidgets-DoorayWidget-Setup-1.1.5.exe",
+        "size": 213087,
+        "sha256": "7afae08881aed12d30e0b0dc063dba2f2f5004f6f969ba21004ae77b2060df95"
       }
     },
     {
@@ -132,17 +132,17 @@
       "name": "할 일 노트",
       "description": "날짜를 걸면 할 일이 되는 노트. 노트마다 창 하나, Markdown 파일로 저장하고 알림·반복·캘린더 마감까지.",
       "productName": "TodoNoteWidget",
-      "version": "1.1.5",
+      "version": "1.1.6",
       "engineApi": "1.8",
       "engineMin": "1.1.1",
       "image": "img/todonote-overdue.png",
       "download": {
-        "version": "1.1.5",
-        "tag": "widget-todonote-v1.1.5",
-        "file": "DeskWidgets-TodoNoteWidget-Setup-1.1.5.exe",
-        "url": "https://github.com/Htaeyong/desk-widgets/releases/download/widget-todonote-v1.1.5/DeskWidgets-TodoNoteWidget-Setup-1.1.5.exe",
-        "size": 218581,
-        "sha256": "0826e1bd12e6c9963f81c136282ec190ec57785f574baab66ab7bf9e06a2d050"
+        "version": "1.1.6",
+        "tag": "widget-todonote-v1.1.6",
+        "file": "DeskWidgets-TodoNoteWidget-Setup-1.1.6.exe",
+        "url": "https://github.com/Htaeyong/desk-widgets/releases/download/widget-todonote-v1.1.6/DeskWidgets-TodoNoteWidget-Setup-1.1.6.exe",
+        "size": 219106,
+        "sha256": "c272135849e8f241948c5e03b584a5034f9f16b5c462de30a587261c0b537154"
       }
     },
     {
@@ -172,17 +172,17 @@
       "name": "AI Widgets",
       "description": "말로 시키면 이 PC에 설치된 Claude Code가 내 API 키로 작업하고 결과를 돌려줍니다.",
       "productName": "AiChatWidget",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "engineApi": "1.9",
       "engineMin": "1.1.2",
       "image": "img/ai-chat.png",
       "download": {
-        "version": "0.1.1",
-        "tag": "widget-ai-chat-v0.1.1",
-        "file": "DeskWidgets-AiChatWidget-Setup-0.1.1.exe",
-        "url": "https://github.com/Htaeyong/desk-widgets/releases/download/widget-ai-chat-v0.1.1/DeskWidgets-AiChatWidget-Setup-0.1.1.exe",
-        "size": 199584,
-        "sha256": "d2fed727d280f419bcc908a292df6e8e246c39cdab9529812f441d0614125ff5"
+        "version": "0.1.2",
+        "tag": "widget-ai-chat-v0.1.2",
+        "file": "DeskWidgets-AiChatWidget-Setup-0.1.2.exe",
+        "url": "https://github.com/Htaeyong/desk-widgets/releases/download/widget-ai-chat-v0.1.2/DeskWidgets-AiChatWidget-Setup-0.1.2.exe",
+        "size": 200631,
+        "sha256": "7d334c125e297498d36ba142c4afffd30633b9e3e08045812058dd6083f4988b"
       }
     }
   ]

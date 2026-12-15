@@ -593,3 +593,14 @@ button {
 .icon.spin {
   color: var(--accent);
 }
+
+/* #149: the minimize button is a quiet window control, so the header keeps its room. */
+.icon[data-widget-minimize] {
+  width: 18px;
+  border-color: transparent;
+  background: transparent;
+}
+
+.icon[data-widget-minimize]:hover {
+  background: var(--hover);
+}

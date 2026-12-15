@@ -21,6 +21,7 @@ button { font: inherit; color: inherit; }
 .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; -webkit-app-region: drag; }
 .head button { -webkit-app-region: no-drag; border: 1px solid var(--line); border-radius: 8px; background: var(--button); cursor: pointer; padding: 3px 8px; }
 .head button:hover { background: var(--button-hover); }
+.head-tools { display: flex; gap: 4px; }
 .head strong { font-size: 15px; font-weight: 600; }
 .body { overflow: auto; min-height: 0; display: grid; gap: 7px; padding-right: 2px; }
 .metric { padding: 6px 8px; border-radius: 9px; background: var(--panel); border: 1px solid rgba(255, 255, 255, 0.05); }

@@ -1,19 +1,19 @@
 {
   "engine": {
-    "version": "1.1.5",
-    "tag": "engine-v1.1.5",
-    "file": "DeskWidgets-Setup-1.1.5.exe",
-    "url": "https://github.com/Htaeyong/desk-widgets/releases/download/engine-v1.1.5/DeskWidgets-Setup-1.1.5.exe",
-    "size": 112301223,
-    "sha256": "87fcf11c45ebd9427701729b117d4bfa9b2ccd27668b0ccca06a91dc1863416e"
+    "version": "1.1.6",
+    "tag": "engine-v1.1.6",
+    "file": "DeskWidgets-Setup-1.1.6.exe",
+    "url": "https://github.com/Htaeyong/desk-widgets/releases/download/engine-v1.1.6/DeskWidgets-Setup-1.1.6.exe",
+    "size": 112301464,
+    "sha256": "3ee7bfc68d1e53ce4db0d5eab4594f738ad82139cfc85f6d8fa070bac5b2aafe"
   },
   "ai-chat": {
-    "version": "0.1.1",
-    "tag": "widget-ai-chat-v0.1.1",
-    "file": "DeskWidgets-AiChatWidget-Setup-0.1.1.exe",
-    "url": "https://github.com/Htaeyong/desk-widgets/releases/download/widget-ai-chat-v0.1.1/DeskWidgets-AiChatWidget-Setup-0.1.1.exe",
-    "size": 199584,
-    "sha256": "d2fed727d280f419bcc908a292df6e8e246c39cdab9529812f441d0614125ff5"
+    "version": "0.1.2",
+    "tag": "widget-ai-chat-v0.1.2",
+    "file": "DeskWidgets-AiChatWidget-Setup-0.1.2.exe",
+    "url": "https://github.com/Htaeyong/desk-widgets/releases/download/widget-ai-chat-v0.1.2/DeskWidgets-AiChatWidget-Setup-0.1.2.exe",
+    "size": 200631,
+    "sha256": "7d334c125e297498d36ba142c4afffd30633b9e3e08045812058dd6083f4988b"
   },
   "calendar": {
     "version": "1.1.4",
@@ -32,12 +32,12 @@
     "sha256": "00c7ac0b09256953ceeec9f79813699cdba0f371ce249b6b8840cc79116233d2"
   },
   "dooray": {
-    "version": "1.1.4",
-    "tag": "widget-dooray-v1.1.4",
-    "file": "DeskWidgets-DoorayWidget-Setup-1.1.4.exe",
-    "url": "https://github.com/Htaeyong/desk-widgets/releases/download/widget-dooray-v1.1.4/DeskWidgets-DoorayWidget-Setup-1.1.4.exe",
-    "size": 205554,
-    "sha256": "67533e44797b1aead552affbf929437f4f33a664cc20a0ff32b7b05bea01757e"
+    "version": "1.1.5",
+    "tag": "widget-dooray-v1.1.5",
+    "file": "DeskWidgets-DoorayWidget-Setup-1.1.5.exe",
+    "url": "https://github.com/Htaeyong/desk-widgets/releases/download/widget-dooray-v1.1.5/DeskWidgets-DoorayWidget-Setup-1.1.5.exe",
+    "size": 213087,
+    "sha256": "7afae08881aed12d30e0b0dc063dba2f2f5004f6f969ba21004ae77b2060df95"
   },
   "mail": {
     "version": "1.1.3",
@@ -72,11 +72,11 @@
     "sha256": "e27ba19dd152ea6cf90017e241430b8596020ab385e8372a9640f6c3f0025ae3"
   },
   "todonote": {
-    "version": "1.1.5",
-    "tag": "widget-todonote-v1.1.5",
-    "file": "DeskWidgets-TodoNoteWidget-Setup-1.1.5.exe",
-    "url": "https://github.com/Htaeyong/desk-widgets/releases/download/widget-todonote-v1.1.5/DeskWidgets-TodoNoteWidget-Setup-1.1.5.exe",
-    "size": 218581,
-    "sha256": "0826e1bd12e6c9963f81c136282ec190ec57785f574baab66ab7bf9e06a2d050"
+    "version": "1.1.6",
+    "tag": "widget-todonote-v1.1.6",
+    "file": "DeskWidgets-TodoNoteWidget-Setup-1.1.6.exe",
+    "url": "https://github.com/Htaeyong/desk-widgets/releases/download/widget-todonote-v1.1.6/DeskWidgets-TodoNoteWidget-Setup-1.1.6.exe",
+    "size": 219106,
+    "sha256": "c272135849e8f241948c5e03b584a5034f9f16b5c462de30a587261c0b537154"
   }
 }

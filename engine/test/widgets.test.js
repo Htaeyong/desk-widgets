@@ -49,7 +49,7 @@ function fakeModule(log, id) {
   };
 }
 
-function makeHost(dir, { enabled = {}, folders = [], load, onTrayChange, log: logFn, mcp = null } = {}) {
+function makeHost(dir, { enabled = {}, taskbar = {}, folders = [], load, onTrayChange, log: logFn, mcp = null } = {}) {
   const log = [];
   const ipc = fakeIpc();
   const purged = [];
@@ -57,6 +57,7 @@ function makeHost(dir, { enabled = {}, folders = [], load, onTrayChange, log: lo
     sources: () => ({ dirs: [dir], folders }),
     dataDir: (id) => `/data/${id}`,
     getEnabledMap: () => enabled,
+    getTaskbarMap: () => taskbar,
     services: (ctx) => ({ engine: `services for ${ctx.id}` }),
     ipc,
     load: load || ((file) => fakeModule(log, path.basename(path.dirname(file)))),
@@ -571,7 +572,7 @@ test('#118 a widget can leave its "<name> 설정" tray item out; stopping brings
 });
 
 test('API 1.10 (#120): a running widget registers MCP tools; the engine drops them when it stops', async () => {
-  assert.equal(ENGINE_API, '1.11');
+  assert.equal(ENGINE_API, '1.12');
   assert.equal(checkEngineApi('1.10'), null);
   assert.match(checkEngineApi('1.10', '1.9'), /1\.10 이상/, '1.10 is newer than 1.9 (numeric minor)');
   const dir = tmp('mcp-tools');
@@ -642,4 +643,36 @@ test('quit gate: a person can be asked; the engine quitting for its installer ne
   assert.match(main, /item\.kind === 'engine'\) \{\s*quitGate\.unattended\(\);[^\n]*\s*setTimeout\(\(\) => app\.quit\(\), 1500\)/, 'the update path quits unattended');
   assert.match(main, /app\.on\('before-quit', \(event\) => \{[\s\S]{0,200}if \(!quitGate\.allows\(\)\) \{\s*event\.preventDefault\(\);\s*return;/, 'and nothing has stopped when the quit is held');
   assert.doesNotMatch(main, /showMessageBoxSync/, 'nothing blocks the main process on a question');
+});
+
+test('widget manifest (#149): taskbar default and icon (a PNG inside the widget folder)', () => {
+  const ok = validateWidgetManifest({ id: 'x', name: 'X', engineApi: ENGINE_API, taskbar: true, icon: 'img/icon.png' }, 'x').manifest;
+  assert.equal(ok.taskbar, true);
+  assert.equal(ok.icon, 'img/icon.png');
+  const plain = validateWidgetManifest({ id: 'x', name: 'X', engineApi: ENGINE_API }, 'x').manifest;
+  assert.equal(plain.taskbar, false);
+  assert.equal(plain.icon, null);
+  for (const icon of ['../icon.png', 'icon.ico', 'C:\\icon.png', 'a b.png', 7]) {
+    assert.equal(validateWidgetManifest({ id: 'x', name: 'X', engineApi: ENGINE_API, icon }, 'x').manifest.icon, null, String(icon));
+  }
+  assert.equal(validateWidgetManifest({ id: 'x', name: 'X', engineApi: ENGINE_API, taskbar: 'yes' }, 'x').manifest.taskbar, false);
+});
+
+test('widget host (#149): taskbar buttons follow the user\'s choice, else the manifest default', () => {
+  const dir = tmp('widgets-taskbar');
+  writeWidget(dir, 'note', { taskbar: true, icon: 'icon.png' });
+  writeWidget(dir, 'clock');
+  const taskbar = {};
+  const { host } = makeHost(dir, { taskbar });
+  assert.equal(host.showsInTaskbar('note'), true);
+  assert.equal(host.showsInTaskbar('clock'), false);
+  assert.equal(host.showsInTaskbar('missing'), false);
+  taskbar.note = false;
+  taskbar.clock = true;
+  assert.equal(host.showsInTaskbar('note'), false);
+  assert.equal(host.showsInTaskbar('clock'), true);
+  const listed = Object.fromEntries(host.list().map((w) => [w.id, w.taskbar]));
+  assert.deepEqual(listed, { clock: true, note: false });
+  assert.equal(host.iconPath('note'), path.join(dir, 'note', 'icon.png'));
+  assert.equal(host.iconPath('clock'), null);
 });

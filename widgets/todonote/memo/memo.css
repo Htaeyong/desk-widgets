@@ -54,6 +54,10 @@ body {
 
 body.collapsed .head {
   border-bottom: none;
+  /* #150: the collapsed window is the title row only; Windows keeps a frameless window at least about 39 px high,
+     so the row fills whatever height the window got (no empty strip under it). */
+  flex: 1 1 auto;
+  height: auto;
 }
 
 .drag-handle {
@@ -169,6 +173,33 @@ body.collapsed .info-box {
   background: rgb(var(--rgb));
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
   font-size: 12px;
+}
+
+/* #150: a collapsed note is its title only: the drag handle, the title, the due dot and the expand button. */
+body.collapsed #btnLock,
+body.collapsed #btnDue,
+body.collapsed #btnNew,
+body.collapsed #btnFmt,
+body.collapsed #btnMin,
+body.collapsed #btnClose {
+  display: none;
+}
+
+/* #150: measuring the width the collapsed title row needs (the page tells the widget, which sizes the window). */
+body.measure .head {
+  position: absolute;
+  width: max-content;
+}
+
+body.measure .title {
+  flex: none;
+}
+
+/* #150: nothing of the note shows under the title row of a collapsed window (Windows keeps it about 39 px high). */
+body.collapsed .editor,
+body.collapsed .toolbar,
+body.collapsed .banner {
+  visibility: hidden;
 }
 
 .info-box[hidden] {

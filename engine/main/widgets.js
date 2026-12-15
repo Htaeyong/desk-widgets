@@ -41,7 +41,9 @@ const path = require('path');
 //       Also in 1.11 (#131): a ctx.mcp tool may set requiresUserInteraction: true; the engine lists it with
 //       _meta["anthropic/requiresUserInteraction"] so the user's AI app asks on every call. ctx.mcp.userInteraction
 //       is true on engines that do this.
-const ENGINE_API = '1.11';
+// 1.12: ctx.taskbar = { shows(), onChange(fn) } tells whether this widget's windows have taskbar buttons (#149, the
+//       widget manager setting) so a widget can offer "minimize" only where the window can be found again.
+const ENGINE_API = '1.12';
 const TRAY_ITEMS_MAX = 3;
 const TRAY_LABEL_MAX = 24;
 
@@ -161,6 +163,8 @@ function validateWidgetManifest(raw, folderName) {
     };
     if (!themes.contractVersions.length) themes.contractVersions = [1];
   }
+  // #149: "icon" (a PNG in the widget folder) is the window and taskbar icon; an invalid value is dropped.
+  const icon = typeof raw.icon === 'string' && FILE_RE.test(raw.icon) && !raw.icon.includes('..') && /\.png$/i.test(raw.icon) ? raw.icon : null;
   const integrationCapabilities = Array.isArray(raw.integrationCapabilities)
     ? raw.integrationCapabilities.filter((name) => typeof name === 'string' && /^[a-z][a-z0-9-]{0,63}$/.test(name))
     : [];
@@ -173,6 +177,9 @@ function validateWidgetManifest(raw, folderName) {
       engineApi: raw.engineApi === undefined ? null : String(raw.engineApi),
       // A widget seen for the first time starts right away unless it says otherwise.
       defaultEnabled: raw.defaultEnabled !== false,
+      // #149: whether its windows get taskbar buttons until the user decides (widget manager).
+      taskbar: raw.taskbar === true,
+      icon,
       order: Number.isFinite(raw.order) ? raw.order : 100,
       main,
       settings,
@@ -248,10 +255,11 @@ class WidgetHost {
    *   getEnabledMap returns the engine setting { [id]: { enabled } }; services adds engine features to each ctx;
    *   onTrayChange is called when a running widget's tray items change (main.js rebuilds the tray menu).
    */
-  constructor({ sources, dataDir, getEnabledMap, services = () => ({}), ipc, load = require, purge = purgeModules, engineApi = ENGINE_API, engineVersion = require('../../package.json').version, log = (m) => console.error(m), onTrayChange = () => {}, mcp = null }) {
+  constructor({ sources, dataDir, getEnabledMap, getTaskbarMap = () => ({}), services = () => ({}), ipc, load = require, purge = purgeModules, engineApi = ENGINE_API, engineVersion = require('../../package.json').version, log = (m) => console.error(m), onTrayChange = () => {}, mcp = null }) {
     this.sources = sources;
     this.dataDir = dataDir;
     this.getEnabledMap = getEnabledMap;
+    this.getTaskbarMap = getTaskbarMap;
     this.services = services;
     this.ipc = ipc || require('electron').ipcMain;
     this.load = load;
@@ -396,6 +404,14 @@ class WidgetHost {
     return saved ? Boolean(saved.enabled) : record.manifest.defaultEnabled;
   }
 
+  /** #149: whether this widget's windows get taskbar buttons (the user's choice, else the manifest default). */
+  showsInTaskbar(id) {
+    const record = this.widgets.get(id);
+    if (!record) return false;
+    const saved = this.getTaskbarMap()?.[id];
+    return typeof saved === 'boolean' ? saved : record.manifest.taskbar;
+  }
+
   /** The broker uses the context's record identity to reject calls from a stopped or replaced widget. */
   integrationContext(record) {
     const sourceId = record.manifest.id;
@@ -533,6 +549,7 @@ class WidgetHost {
       source,
       dir,
       enabled: this.isEnabled(manifest.id),
+      taskbar: this.showsInTaskbar(manifest.id),
       status: running ? 'running' : 'off',
       message: null,
       hasSettings: Boolean(manifest.settings && instance.settings),
@@ -621,6 +638,12 @@ class WidgetHost {
 
   desktopWindows() {
     return this.running().flatMap((r) => r.instance.desktopWindows?.() || []);
+  }
+
+  /** The widget's icon file (manifest "icon"), or null. */
+  iconPath(id) {
+    const record = this.widgets.get(id);
+    return record?.manifest.icon ? path.join(record.dir, record.manifest.icon) : null;
   }
 
   setPaused(reason) {

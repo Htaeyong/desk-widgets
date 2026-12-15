@@ -49,6 +49,8 @@
   }
 
   function render() {
+    // #149: minimize to the taskbar, only while the list has a taskbar button
+    $('btnMin').hidden = !state.minimizable;
     const viewName = VIEWS[state.view] ? state.view : 'memos';
     const archive = viewName === 'archive';
     const done = viewName === 'done';
@@ -200,6 +202,9 @@
   $('btnFolder').addEventListener('click', () => api.call('openFolder'));
   $('btnSettings').addEventListener('click', () => api.call('settings'));
   $('btnClose').addEventListener('click', () => api.call('close'));
+  $('btnMin').title = /^en(?:-|$)/i.test(navigator.language) ? 'Minimize to the taskbar' : '작업표시줄로 내리기';
+  $('btnMin').setAttribute('aria-label', $('btnMin').title);
+  $('btnMin').addEventListener('click', () => api.call('minimize'));
   $('tabMemos').addEventListener('click', () => api.call('view', { view: 'memos' }).then(apply));
   $('tabTodo').addEventListener('click', () => api.call('view', { view: 'todo' }).then(apply));
   $('tabDone').addEventListener('click', () => api.call('view', { view: 'done' }).then(apply));

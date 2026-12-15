@@ -166,7 +166,9 @@ interface WidgetThemeApi {
   window: {
     close(): Promise<void>;                           // 위젯 끄기 (미리보기에서는 미리보기 닫기)
     togglePin(): Promise<boolean>;                    // 항상 위 토글, 바뀐 상태 (미리보기에서는 false)
-    getState(): Promise<{ pinned: boolean }>;
+    getState(): Promise<{ pinned: boolean; taskbar: boolean }>; // taskbar: 이 창에 작업표시줄 단추가 있음 (엔진 1.1.7부터, #149)
+    minimize(): Promise<boolean>;                     // 작업표시줄로 내리기. 작업표시줄 단추가 없으면 아무것도 안 함(false) (#149)
+    onTaskbarChange(cb: (s: { taskbar: boolean }) => void): () => void; // 위젯 관리 창 설정이 바뀔 때 (#149)
     setSize(width: number, height: number): Promise<{ width: number; height: number }>;
     openMenu(): Promise<boolean>;                     // 오른쪽 클릭 메뉴 (위젯 항목 + 설정·위젯 관리·끄기·종료)
   };

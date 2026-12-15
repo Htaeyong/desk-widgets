@@ -20,6 +20,9 @@ const DEFAULTS = {
   onboardingDone: false,
   // Widget on/off: { [widgetId]: { enabled } }; a widget missing here uses its manifest default
   widgets: {},
+  // Taskbar buttons for widget windows (#149): { [widgetId]: boolean }; a widget missing here uses its manifest
+  // "taskbar" default. PC-only (never synced).
+  taskbar: {},
   // "AI 도우미 연결 (MCP)" (#120): off by default, writes off by default, per widget read/write. PC-only (never synced).
   mcp: { enabled: false, allowWrites: false, widgets: {} },
   // Set once the settings of the old "Dooray Widget" app were copied in (see migrate.js)
@@ -43,6 +46,11 @@ function sanitize(next) {
       Object.entries(next.widgets || {})
         .filter(([id]) => /^[a-z0-9][a-z0-9-]{0,63}$/.test(id))
         .map(([id, w]) => [id, { enabled: Boolean(w?.enabled) }])
+    ),
+    taskbar: Object.fromEntries(
+      Object.entries(next.taskbar && typeof next.taskbar === 'object' ? next.taskbar : {}).filter(
+        ([id, on]) => /^[a-z0-9][a-z0-9-]{0,63}$/.test(id) && typeof on === 'boolean'
+      )
     ),
   };
 }

@@ -639,3 +639,35 @@ button {
   border: 0;
   background: none;
 }
+
+/* #149: the minimize button is a quiet window control, so the header keeps its room (the month stays on one line). */
+.month {
+  white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nav[data-widget-minimize] {
+  width: 18px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--sub, inherit);
+}
+
+.nav[data-widget-minimize]:hover {
+  background: var(--hover);
+}
+
+/* #149: room for the minimize button in the small default window: slightly narrower header buttons. */
+.head {
+  gap: 3px;
+}
+
+.nav {
+  width: 23px;
+}
+
+#today {
+  padding: 0 6px;
+}

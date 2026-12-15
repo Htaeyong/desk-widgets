@@ -45,6 +45,8 @@ my-widget/
 | `order` | | 위젯 관리 창 표시 순서 (작을수록 위) |
 | `themes` | | (1.3) 테마 패키지를 쓰는 위젯: `{ "contract": "clock", "contractVersions": [1], "default": "dark-glass" }`. `ctx.useThemes` 옵션의 기본값 (4장 "위젯별 테마 호스트") |
 | `defaultEnabled` | | `false`면 처음 발견됐을 때 꺼진 상태. 기본은 켜짐(설치하면 바로 사용) |
+| `taskbar` | | (#149, 엔진 1.1.7부터) `true`면 사용자가 위젯 관리 창에서 정하기 전까지 이 위젯의 창이 작업표시줄에 나옴. 기본은 `false`. 예전 엔진은 무시함 |
+| `icon` | | (#149) 위젯 폴더 안의 PNG 파일(예: `"icon.png"`, 256×256 권장). 위젯 창과 작업표시줄 단추의 아이콘. 없으면 엔진 아이콘 |
 | `integrationCapabilities` | | (1.6) 다른 위젯이 상태로 확인하는 연동 역량 이름 목록, 예: `["notes-receive-external", "notes-calendar-share"]` (4장 "위젯 간 연동") |
 | `frozen` | | (#111) 새 버전을 더 내지 않는 위젯: `{ "since": "1.1.0", "successor": "<후속 위젯 id>" }`. `since`는 `version`과 같아야 함. 릴리스 도구·CI 제품 목록이 건너뛰고, 다운로드 페이지·위젯 관리 창이 후속 위젯을 안내(`products.json`에는 `merged`로 실림, #117) (정책 "동결 위젯") |
 | `package` | 빌드용 | `productName`(영문·숫자, 제어판 이름 `Desk Widgets-<productName>`과 설치 파일 이름에 사용), `exclude`(패키지에서 뺄 최상위 파일·폴더), `installerHooks`(설치 프로그램에 추가할 NSIS 매크로 파일). 설치되는 widget.json에서는 빠짐 |
@@ -79,7 +81,7 @@ module.exports = { create };
 
 **위젯 코드는 엔진 파일을 `require`하지 않습니다.** 엔진과 다른 폴더에 설치되므로 필요한 기능은 모두 `ctx`로 받습니다. Node 기본 모듈과 `electron`은 쓸 수 있고, 다른 npm 패키지가 필요하면 위젯 폴더에 함께 넣습니다.
 
-## 4. ctx API (엔진 API 1.11)
+## 4. ctx API (엔진 API 1.12)
 
 | 항목 | 설명 |
 |---|---|
@@ -94,7 +96,8 @@ module.exports = { create };
 | `system.isWindowCovered(window)` | 1.5부터 Windows에서 위젯 창이 불투명한 다른 창들에 완전히 가려졌는지 확인. 판정할 수 없는 경우 측정을 계속하도록 `false`를 반환 |
 | `handle(channel, fn)` | `ipcMain.handle`. 위젯이 꺼지면 엔진이 제거 |
 | `onStop(fn)` | 위젯이 꺼질 때 실행할 정리. #109부터 돌려받은 함수를 부르면 그 정리를 취소(먼저 닫힌 창의 정리를 뺄 때) |
-| `createWidgetWindow({ html, preload, size, getBounds, saveBounds, transparent? })` | 테두리 없는 바탕화면 위젯 창 (작업 표시줄 없음, 위치 저장, Win+D 고정 대상). 꺼지면 닫힘 |
+| `createWidgetWindow({ html, preload, size, getBounds, saveBounds, transparent? })` | 테두리 없는 바탕화면 위젯 창 (위치 저장, Win+D 고정 대상). 꺼지면 닫힘. 작업표시줄 단추는 엔진이 위젯 관리 창 설정(#149)대로 붙이고 뗌. 단추에는 창 제목(`document.title`)이 나오므로 창마다 알아볼 수 있는 제목을 둠 |
+| `taskbar.shows()`, `taskbar.onChange(fn)` | (1.12, #149) 이 위젯의 창에 작업표시줄 단추가 있는지(위젯 관리 창 설정), 바뀌면 `fn(켜짐 여부)`. `onChange`는 해제 함수를 돌려주고 위젯이 꺼지면 저절로 해제됨. 창을 최소화하는 단추는 단추가 있을 때만 보이게 함(없으면 최소화한 창을 다시 찾을 곳이 없음). 예전 엔진에는 없으니 `ctx.taskbar?.shows?.()` |
 | `createSharedWidgetWindow(같은 인자)` | #109부터. 같은 창을 **이 위젯의 공유 렌더러 프로세스**에 열고 창을 돌려주는 Promise(창이 조금 뒤에 생김). 한 위젯이 같은 페이지 창을 여러 개 띄울 때(스티키 노트) 창당 약 16 MB 대신 약 2 MB. 그 프로세스가 죽으면 모든 공유 창의 `webContents`에 `render-process-gone`이 오고 화면이 비므로, 위젯이 창을 닫고 다시 열어야 함. 없는 엔진도 있으니 `typeof ctx.createSharedWidgetWindow === 'function'`으로 확인하고 없으면 `createWidgetWindow`. 엔진 API 값은 아직 올리지 않음 |
 | `openAppWindow({ html, preload, query?, title, width, height, minWidth?, minHeight? })` | 일반 앱 창 (예: 두레이 분류 관리). 꺼지면 닫힘 |
 | `popupMenu(win, items?)` | 오른쪽 클릭 메뉴: 위젯 항목 + 설정 / 위젯 관리 / 이 위젯 끄기 / 종료. 항목에는 `type: 'checkbox'`·`radio`·`submenu`도 쓸 수 있음(시계의 항상 위·테마). 끌기 영역에서는 한 번 클릭에 `system-context-menu`와 DOM `contextmenu`가 둘 다 올 수 있어, 두 번 열리면 메뉴가 바로 닫히니 한 번만 열도록 걸러야 함 |
@@ -204,6 +207,7 @@ host.emit('timers', timersView());        // 선언한 이벤트만 테마로 �
 | `onBackground(callback)` | 배경 불투명도 변경(#55). CSS 변수 `--theme-bg-alpha`는 항상 들어감 |
 | `openSettings()` | 위젯 설정 창 |
 | `window.close()` / `togglePin()` / `getState()` / `setSize(w, h)` / `openMenu()` | 주 창 닫기 = 위젯 끄기, 미리보기에서는 미리보기에 적용 |
+| `window.minimize()` / `onTaskbarChange(cb)` | (엔진 1.1.7부터, #149) 작업표시줄로 내리기와 작업표시줄 표시 설정 변경 알림. `getState()`의 `taskbar`가 `true`일 때만 내리기 단추를 보이게 함(없으면 내린 창을 되찾을 곳이 없음). 캘린더·메일·시스템 모니터는 위젯 `kit/minimize.js`(머리줄의 `[data-widget-minimize]` 단추를 연결)를 씀 |
 
 ### 일반 알림 카드 (엔진 API 1.2)
 
@@ -263,7 +267,7 @@ ctx.notify(
 
 1.7에서는 할 일 목록(`todo`)과 같은 일을 받는 위젯을 위한 길(`notes.addExternal`·`notes.snapshot`·`notes.updateDue`·`notes.open`, 이벤트 `notes.changed`)과 `importLegacy`가 더해졌습니다. 할 일 목록의 `todo` 줄은 그대로입니다. 1.6 엔진에서는 새 길이 `route-denied`이므로, 위젯은 상대의 역량(`status(id).capabilities`)과 `engineApi`로 "엔진 업데이트 필요"를 구분해 보여 줍니다. 자세한 흐름은 [할 일·로컬 캘린더 연동](todo-calendar-integration.md).
 
-**버전 규칙**: 현재 엔진 API는 1.11입니다(1.8의 엔진 중앙 저장소와 동기화 선언, 1.9의 트레이 메뉴 항목, 1.10의 MCP 도구 다음에 알림 카드 `onClose`). 작은 번호는 숫자로 비교합니다(1.10은 1.9보다 새것). `"engineApi": "1.0"`은 "1.0 이상 1.x"에서 동작한다는 뜻입니다. 엔진은 같은 큰 버전 안에서는 기능을 **추가만** 하고(1.1, 1.2 …), 없애거나 바꿀 때는 큰 버전을 올립니다(2.0). 맞지 않는 위젯은 위젯 관리 창에 "호환 안 됨"과 이유(엔진 또는 위젯을 업데이트하라는 안내)가 표시되고 실행되지 않습니다.
+**버전 규칙**: 현재 엔진 API는 1.12입니다(1.8의 엔진 중앙 저장소와 동기화 선언, 1.9의 트레이 메뉴 항목, 1.10의 MCP 도구, 1.11의 알림 카드 `onClose` 다음에 `taskbar`). 작은 번호는 숫자로 비교합니다(1.10은 1.9보다 새것). `"engineApi": "1.0"`은 "1.0 이상 1.x"에서 동작한다는 뜻입니다. 엔진은 같은 큰 버전 안에서는 기능을 **추가만** 하고(1.1, 1.2 …), 없애거나 바꿀 때는 큰 버전을 올립니다(2.0). 맞지 않는 위젯은 위젯 관리 창에 "호환 안 됨"과 이유(엔진 또는 위젯을 업데이트하라는 안내)가 표시되고 실행되지 않습니다.
 
 ### 트레이 메뉴 항목 (엔진 API 1.9, #118)
 

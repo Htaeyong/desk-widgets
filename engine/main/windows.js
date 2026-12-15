@@ -33,7 +33,7 @@ class ThemeWindows {
    *   registry: the widget's themes (theme-registry.js); legacy = Dooray.
    *   frames: window kinds of a widget with its own contract; the first is the main window.
    */
-  constructor({ settings, devtools = false, onQuitRequest, backgroundOf = () => null, registry, frames, getVariant, additionalArguments, onMenu }) {
+  constructor({ settings, devtools = false, onQuitRequest, backgroundOf = () => null, registry, frames, getVariant, additionalArguments, onMenu, onWindow = null }) {
     this.settings = settings;
     this.backgroundOf = backgroundOf;
     this.devtools = devtools;
@@ -45,6 +45,7 @@ class ThemeWindows {
     this.getVariant = this.legacy ? () => null : getVariant || (() => null);
     this.additionalArguments = additionalArguments || [];
     this.onMenu = onMenu;
+    this.onWindow = onWindow; // #149: the engine gives each widget window its taskbar group and button
     this.preload = path.join(PRELOAD_DIR, this.legacy ? 'theme.js' : 'widget-theme.js');
     // Setting names of the saved state (Dooray keeps its original ones).
     this.keys = this.legacy ? { bounds: 'windowBounds', list: 'projectWidgets' } : { bounds: 'themeBounds', list: 'themeFrames' };
@@ -232,6 +233,8 @@ class ThemeWindows {
     if (process.platform === 'win32' && theme.window.material !== 'none' && typeof win.setBackgroundMaterial === 'function') {
       win.setBackgroundMaterial(theme.window.material);
     }
+
+    this.onWindow?.(win);
 
     const entry = { win, mode, projectId, variant, boundsKey, saveTimer: null };
     const wcId = win.webContents.id;

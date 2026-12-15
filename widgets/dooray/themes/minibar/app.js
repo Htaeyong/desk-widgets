@@ -112,6 +112,7 @@
         { class: 'tools' },
         iconBtn(state.open ? 'collapse' : 'expand', state.open ? '접기' : '펼치기', () => setOpen(!state.open)),
         iconBtn('refresh', '새로고침', () => api.refresh(), snap.status.refreshing ? 'spin' : ''),
+        state.taskbar ? iconBtn('minimize', window.DoorayKit.MINIMIZE_TITLE, () => api.window.minimize()) : null,
         iconBtn('close', projectWindow() ? '위젯 닫기' : '종료', () => api.window.close())
       )
     );
@@ -234,6 +235,12 @@
     state.context = context;
     state.snapshot = snapshot;
     state.pinned = winState.pinned;
+    // #149: a minimize button only while the window has a taskbar button
+    state.taskbar = window.DoorayKit.watchTaskbar(api, winState, (on) => {
+      if (state.taskbar === on) return;
+      state.taskbar = on;
+      render();
+    });
     document.title = context.mode === 'project' ? 'Dooray 프로젝트' : 'Dooray';
     render();
     // Always start folded (a saved size may be the unfolded one).

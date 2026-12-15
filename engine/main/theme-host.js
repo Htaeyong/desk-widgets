@@ -45,6 +45,7 @@ const LEGACY_CHANNELS = [
   'theme:open-project',
   'theme:window-close',
   'theme:window-toggle-pin',
+  'theme:window-minimize',
   'theme:window-state',
   'theme:window-set-size',
 ];
@@ -97,7 +98,8 @@ function registerIpc() {
   // The preview frame owns its theme page: close / pin / size act on the preview, not on a widget.
   handle('theme:window-close', (host, entry) => host.closeWindow(entry));
   handle('theme:window-toggle-pin', (host, entry) => (entry.preview ? false : host.windows.togglePin(entry)));
-  handle('theme:window-state', (host, entry) => ({ pinned: entry.preview ? false : entry.win.isAlwaysOnTop() }));
+  handle('theme:window-state', (host, entry) => host.windowState(entry));
+  handle('theme:window-minimize', (host, entry) => host.minimizeWindow(entry));
   handle('theme:window-set-size', (host, entry, width, height) => host.setWindowSize(entry, width, height));
 
   // --- Theme pages of widgets with their own contract: window.widget (#57) ---
@@ -121,7 +123,9 @@ function registerIpc() {
       case 'toggle-pin':
         return entry.preview ? false : host.windows.togglePin(entry);
       case 'state':
-        return { pinned: entry.preview ? false : entry.win.isAlwaysOnTop() };
+        return host.windowState(entry);
+      case 'minimize':
+        return host.minimizeWindow(entry);
       case 'set-size':
         return host.setWindowSize(entry, width, height);
       case 'menu':
@@ -192,6 +196,8 @@ class ThemeHost {
     this.api = api || {};
     this.openSettings = openSettings;
     this.onThemeApplied = onThemeApplied;
+    // #149 (engine API 1.12): whether this widget's windows have taskbar buttons; themes offer "minimize" only then.
+    this.taskbarShown = typeof opts.taskbarShown === 'function' ? opts.taskbarShown : () => false;
     // { themeId, value } while the settings window's opacity slider moves and is not saved yet (#55).
     this.liveOpacity = null;
     this.lastMenuAt = 0;
@@ -205,6 +211,7 @@ class ThemeHost {
       getVariant: typeof opts.variant === 'function' ? (frame) => opts.variant(frame) || null : undefined,
       additionalArguments: this.legacy ? [] : [`--widget-theme-api=${encodeURIComponent(JSON.stringify(describe(this.methods, this.events)))}`],
       onMenu: (entry) => this.openMenu(entry),
+      onWindow: typeof opts.onWindow === 'function' ? opts.onWindow : null,
     });
     this.windows.beforeFocus = beforeFocus;
     this.preview = new ThemePreview({
@@ -303,6 +310,26 @@ class ThemeHost {
     const main = this.windows.overview();
     if (main) this.windows.focus(main.win);
     return Boolean(main);
+  }
+
+  /** #149: a theme's minimize button; only a widget window with a taskbar button (else nothing brings it back). */
+  minimizeWindow(entry) {
+    if (entry.preview || !this.taskbarShown() || entry.win.isDestroyed()) return false;
+    entry.win.minimize();
+    return true;
+  }
+
+  /** #149: the window state a theme page sees. */
+  windowState(entry) {
+    return entry.preview ? { pinned: false, taskbar: false } : { pinned: entry.win.isAlwaysOnTop(), taskbar: Boolean(this.taskbarShown()) };
+  }
+
+  /** #149: the taskbar setting changed; every theme page hears it (the preview always gets false). */
+  notifyTaskbar() {
+    for (const entry of [...this.windows.byWebContents.values()]) {
+      const wc = entry.webContents || entry.win.webContents;
+      if (!wc.isDestroyed()) wc.send('theme:taskbar', { taskbar: entry.preview ? false : Boolean(this.taskbarShown()) });
+    }
   }
 
   closeWindow(entry) {

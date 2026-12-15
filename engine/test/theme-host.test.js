@@ -288,7 +288,8 @@ test('IPC: window.widget calls reach only the declared methods; Dooray channels 
 
   // Window calls: pin, size, menu (one per right click), settings, close = turn the widget off.
   assert.equal(await stub.invoke('widget-theme:window', wc, 'toggle-pin'), true);
-  assert.deepEqual(await stub.invoke('widget-theme:window', wc, 'state'), { pinned: true });
+  assert.deepEqual(await stub.invoke('widget-theme:window', wc, 'state'), { pinned: true, taskbar: false });
+  assert.equal(await stub.invoke('widget-theme:window', wc, 'minimize'), false, '#149: no taskbar button, no minimize');
   assert.equal(await stub.invoke('widget-theme:window', wc, 'menu'), true);
   assert.equal(await stub.invoke('widget-theme:window', wc, 'menu'), false, 'the second event of the same click');
   assert.deepEqual(menus, [[{ label: '항상 위 (main)' }]]);
@@ -342,7 +343,7 @@ test('the preload builds window.widget from the declared list and checks gesture
   const w = page.exposed.widget;
   assert.deepEqual(Object.keys(w), ['apiVersion', 'getContext', 'api', 'call', 'on', 'onBackground', 'openSettings', 'window']);
   assert.deepEqual(Object.keys(w.api), ['getState', 'events', 'timer']);
-  assert.deepEqual(Object.keys(w.window), ['close', 'togglePin', 'getState', 'setSize', 'openMenu']);
+  assert.deepEqual(Object.keys(w.window), ['close', 'togglePin', 'getState', 'minimize', 'onTaskbarChange', 'setSize', 'openMenu']);
 
   await w.api.timer.start(30);
   assert.deepEqual(plain(page.invoked.at(-1)), ['widget-theme:call', 'timer.start', [30], false]);

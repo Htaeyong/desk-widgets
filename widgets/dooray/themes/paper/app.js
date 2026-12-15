@@ -9,6 +9,13 @@
   document.getElementById('refresh').onclick = () => api.refresh();
   document.getElementById('settings').onclick = () => api.openSettings();
   document.getElementById('close').onclick = () => api.window.close();
+  // #149: minimize to the taskbar, only while the window has a taskbar button (engine 1.1.7+)
+  const minimize = document.getElementById('minimize');
+  minimize.title = /^en(?:-|$)/i.test(navigator.language) ? 'Minimize to the taskbar' : '작업표시줄로 내리기';
+  minimize.onclick = () => api.window.minimize();
+  const showMinimize = (s) => (minimize.hidden = !(s?.taskbar && typeof api.window.minimize === 'function'));
+  showMinimize(await api.window.getState());
+  api.window.onTaskbarChange?.(showMinimize);
 
   const el = (tag, text, cls) => {
     const e = document.createElement(tag);

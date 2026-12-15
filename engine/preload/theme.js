@@ -47,7 +47,17 @@ contextBridge.exposeInMainWorld('dooray', {
   window: {
     close: () => ipcRenderer.invoke('theme:window-close'),
     togglePin: () => ipcRenderer.invoke('theme:window-toggle-pin'),
+    /** { pinned, taskbar }: taskbar is true while this window has a taskbar button (engine 1.1.7, #149). */
     getState: () => ipcRenderer.invoke('theme:window-state'),
+    /** Minimizes to the taskbar; does nothing (false) while the window has no taskbar button (#149). */
+    minimize: () => ipcRenderer.invoke('theme:window-minimize'),
+    /** callback({ taskbar }) when the widget manager setting changes (#149). Returns an unsubscribe function. */
+    onTaskbarChange: (callback) => {
+      if (typeof callback !== 'function') throw new TypeError('onTaskbarChange requires a function');
+      const listener = (_e, state) => callback(state);
+      ipcRenderer.on('theme:taskbar', listener);
+      return () => ipcRenderer.removeListener('theme:taskbar', listener);
+    },
     /** Resizes this window, keeping its top-left corner on screen. Resolves to the applied size (v1.7). */
     setSize: (width, height) => ipcRenderer.invoke('theme:window-set-size', Number(width), Number(height)),
   },

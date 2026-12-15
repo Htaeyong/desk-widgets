@@ -210,6 +210,7 @@
       iconButton('refresh', '새로고침', () => api.refresh(), status?.refreshing ? 'spin' : ''),
       iconButton('pin', state.pinned ? '항상 위 해제' : '항상 위', togglePin, state.pinned ? 'active' : ''),
       iconButton('settings', '설정', () => api.openSettings()),
+      state.taskbar ? iconButton('minimize', window.DoorayKit.MINIMIZE_TITLE, () => api.window.minimize()) : null,
       iconButton('close', isProjectWindow ? '위젯 닫기' : '종료', () => api.window.close())
     );
 
@@ -1039,6 +1040,12 @@
     state.context = context;
     state.snapshot = snapshot;
     state.pinned = winState.pinned;
+    // #149: a minimize button only while the window has a taskbar button
+    state.taskbar = window.DoorayKit.watchTaskbar(api, winState, (on) => {
+      if (state.taskbar === on) return;
+      state.taskbar = on;
+      renderTitlebar();
+    });
     document.title = context.mode === 'project' ? 'Dooray 프로젝트' : 'Dooray';
     render();
 

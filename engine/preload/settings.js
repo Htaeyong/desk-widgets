@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('engineApi', {
   get: () => ipcRenderer.invoke('engine:get'),
   save: (values) => ipcRenderer.invoke('engine:save', values),
   setEnabled: (id, enabled) => ipcRenderer.invoke('engine:set-enabled', String(id), Boolean(enabled)),
+  setTaskbar: (id, on) => ipcRenderer.invoke('engine:set-taskbar', String(id), Boolean(on)),
   openWidgetSettings: (id) => ipcRenderer.invoke('engine:open-widget-settings', String(id)),
   openWidgetsFolder: () => ipcRenderer.invoke('engine:open-widgets-folder'),
   close: () => ipcRenderer.invoke('engine:close'),

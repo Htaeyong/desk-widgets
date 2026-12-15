@@ -16,6 +16,8 @@ body[data-theme='compact'] {
   display: flex;
   align-items: baseline;
   gap: 6px;
+  white-space: nowrap; /* #149: 안 읽음 stays on one line */
+  min-width: 0;
 }
 
 .count #total {
@@ -37,6 +39,8 @@ body.sending .count small::after {
 .dots {
   display: flex;
   gap: 4px;
+  min-width: 0;
+  overflow: hidden;
   -webkit-app-region: no-drag;
 }
 

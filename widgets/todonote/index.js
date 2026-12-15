@@ -35,7 +35,13 @@ const L = require('./lib/lock');
 const CHANNEL = 'todonote-widget';
 const MEMO_SIZE = { width: 260, height: 240, minWidth: 160, minHeight: 34 };
 const LIST_SIZE = { width: 300, height: 420, minWidth: 220, minHeight: 200 };
-const COLLAPSED_HEIGHT = 34;
+// A collapsed note is its title row only (#150): the page reports the row's height ('layout'); this is the first guess.
+const COLLAPSED_HEIGHT = 32;
+const COLLAPSED_LIMITS = { min: 20, max: 80 };
+// #150: a collapsed note is also only as wide as its title row (the page measures it), within these bounds and never
+// wider than the expanded note. A note this close to the right edge of the screen shrinks toward that edge.
+const COLLAPSED_WIDTH = { min: 110, max: 320, fallback: 180 };
+const RIGHT_EDGE_GAP = 48;
 const MAX_INLINE_IMAGE = 8 * 1024 * 1024; // shown in the window; larger images are kept but shown as a placeholder
 const IMAGE_CACHE_BYTES = 48 * 1024 * 1024;
 const MENU_DEDUPE_MS = 400;
@@ -206,7 +212,22 @@ function create(ctx, deps = {}) {
       alwaysOnTop: Boolean(st.alwaysOnTop),
       collapsed: Boolean(st.collapsed),
       conflictCopy: Boolean(m.conflictOf),
+      // #149: a minimize button only while the window has a taskbar button to bring it back (engine API 1.12)
+      minimizable: taskbarShown(),
     };
+  }
+
+  const taskbarShown = () => Boolean(ctx.taskbar?.shows?.());
+
+  /** #149: the setting changed: the buttons follow, and a note minimized before comes back (nothing to restore it from). */
+  function taskbarChanged(on) {
+    for (const [id, entry] of open) {
+      if (!alive(entry.win) || !library.get(id)) continue;
+      if (!on && entry.win.isMinimized?.()) entry.win.restore();
+      send(entry.win, 'meta', meta(id));
+    }
+    if (!on && alive(listWin) && listWin.isMinimized?.()) listWin.restore();
+    if (alive(listWin) && library) send(listWin, 'list', listView());
   }
 
   const style = () => ({ opacity: settings().opacity, fontSize: settings().fontSize });
@@ -265,7 +286,11 @@ function create(ctx, deps = {}) {
       html: path.join(ctx.dir, 'memo', 'memo.html'),
       preload: path.join(ctx.dir, 'preload.js'),
       size: MEMO_SIZE,
-      getBounds: () => memoState(id).bounds || null,
+      // #150: a note closed while collapsed opens collapsed: its title row, not its expanded height.
+      getBounds: () => {
+        const st = memoState(id);
+        return st.bounds && st.collapsed ? { ...st.bounds, height: COLLAPSED_HEIGHT } : st.bounds || null;
+      },
       saveBounds: (bounds) => setMemoState(id, { bounds }),
     })
       .then((win) => attachMemo(id, entry, win))
@@ -294,6 +319,7 @@ function create(ctx, deps = {}) {
     const { session } = entry;
     byContents.set(wc.id, { kind: 'memo', id });
     if (memoState(id).alwaysOnTop) win.setAlwaysOnTop(true);
+    if (memoState(id).collapsed) fitCollapsed(id, entry, true);
     if (entry.focus) win.once('ready-to-show', () => focusWindow(win));
     win.on('system-context-menu', (event) => {
       event.preventDefault();
@@ -352,6 +378,7 @@ function create(ctx, deps = {}) {
   function focusWindow(win) {
     if (!alive(win)) return;
     ctx.beforeFocus?.(win);
+    if (win.isMinimized?.()) win.restore(); // #149: minimized from its taskbar button or the note's own button
     win.show();
     win.focus();
   }
@@ -501,17 +528,72 @@ function create(ctx, deps = {}) {
     }
   }
 
+  /** The height of a collapsed note: its title row as the page measured it (#150). */
+  function collapsedHeight(entry) {
+    const h = Math.round(Number(entry?.headHeight));
+    return Number.isFinite(h) && h > 0 ? Math.min(COLLAPSED_LIMITS.max, Math.max(COLLAPSED_LIMITS.min, h)) : COLLAPSED_HEIGHT;
+  }
+
+  /** The width of a collapsed note: its title row as the page measured it (#150). */
+  function collapsedWidth(entry, st) {
+    const w = Math.round(Number(entry?.titleRowWidth));
+    const max = Math.min(COLLAPSED_WIDTH.max, st.expandedWidth || COLLAPSED_WIDTH.max);
+    const want = Number.isFinite(w) && w > 0 ? w : COLLAPSED_WIDTH.fallback;
+    return Math.max(COLLAPSED_WIDTH.min, Math.min(max, want));
+  }
+
+  /** Bounds moved fully onto the work area of their display (an expanded note must not leave the screen). */
+  function onScreen(b) {
+    const wa = E().screen.getDisplayMatching(b).workArea;
+    const width = Math.min(b.width, wa.width);
+    const height = Math.min(b.height, wa.height);
+    return {
+      x: Math.min(Math.max(b.x, wa.x), wa.x + wa.width - width),
+      y: Math.min(Math.max(b.y, wa.y), wa.y + wa.height - height),
+      width,
+      height,
+    };
+  }
+
+  /**
+   * #150: a collapsed note is only its title row: the title, its due dot and the expand button, as high and as wide as
+   * the page measured that row. It keeps its top-left corner, or its top-right one when it was at the right edge of the
+   * screen. It cannot be resized while collapsed (a resizable frameless window is kept at least about 39 px high by
+   * Windows, which left a strip under the title); it can still be dragged. Expanding gives back the size from before.
+   */
+  function fitCollapsed(id, entry, on) {
+    if (!alive(entry.win)) return;
+    const st = memoState(id);
+    const b = entry.win.getBounds();
+    if (on) {
+      const h = collapsedHeight(entry);
+      const w = collapsedWidth(entry, st);
+      entry.win.setResizable(false);
+      entry.win.setMinimumSize(COLLAPSED_WIDTH.min, h);
+      entry.win.setBounds({ x: st.collapsedRight ? b.x + b.width - w : b.x, y: b.y, width: w, height: h });
+    } else {
+      entry.win.setMinimumSize(MEMO_SIZE.minWidth, MEMO_SIZE.minHeight);
+      entry.win.setResizable(true);
+    }
+  }
+
   function setCollapsed(id, on) {
     const entry = open.get(id);
     const st = memoState(id);
     if (!entry || !alive(entry.win) || Boolean(st.collapsed) === Boolean(on)) return;
     const b = entry.win.getBounds();
     if (on) {
-      setMemoState(id, { collapsed: true, expandedHeight: b.height });
-      entry.win.setBounds({ ...b, height: COLLAPSED_HEIGHT });
+      const wa = E().screen.getDisplayMatching(b).workArea;
+      const collapsedRight = wa.x + wa.width - (b.x + b.width) <= RIGHT_EDGE_GAP;
+      setMemoState(id, { collapsed: true, expandedHeight: b.height, expandedWidth: b.width, collapsedRight });
+      fitCollapsed(id, entry, true);
     } else {
       setMemoState(id, { collapsed: false });
-      entry.win.setBounds({ ...b, height: Math.max(st.expandedHeight || MEMO_SIZE.height, 80) });
+      fitCollapsed(id, entry, false);
+      const width = Math.max(st.expandedWidth || MEMO_SIZE.width, MEMO_SIZE.minWidth);
+      const height = Math.max(st.expandedHeight || MEMO_SIZE.height, 80);
+      const x = st.collapsedRight ? b.x + b.width - width : b.x;
+      entry.win.setBounds(onScreen({ x, y: b.y, width, height }));
     }
     send(entry.win, 'meta', meta(id));
   }
@@ -1625,7 +1707,7 @@ function create(ctx, deps = {}) {
       .sort((a, b) => Number(b.listPinned) - Number(a.listPinned) || b.mtimeMs - a.mtimeMs);
   }
 
-  const listView = () => ({ items: listItems(), view: settings().listView, dir: notesDir(), query: searchQuery, alwaysOnTop: settings().listAlwaysOnTop, autoDeleteDays: settings().autoDeleteDays });
+  const listView = () => ({ items: listItems(), view: settings().listView, dir: notesDir(), query: searchQuery, alwaysOnTop: settings().listAlwaysOnTop, autoDeleteDays: settings().autoDeleteDays, minimizable: taskbarShown() });
 
   function pushList() {
     if (alive(listWin) && library) send(listWin, 'list', listView());
@@ -1987,6 +2069,19 @@ function create(ctx, deps = {}) {
       case 'collapse':
         setCollapsed(id, !memoState(id).collapsed);
         return { ok: true };
+      case 'layout': {
+        // #150: the page's title row height (measured expanded) and width (measured collapsed)
+        const h = Number(arg?.headHeight);
+        if (Number.isFinite(h) && h > 0) entry.headHeight = h;
+        const w = Number(arg?.titleRowWidth);
+        if (Number.isFinite(w) && w > 0) entry.titleRowWidth = w;
+        if (memoState(id).collapsed) fitCollapsed(id, entry, true);
+        return { ok: true };
+      }
+      case 'minimize':
+        // #149: only while the note has a taskbar button; not remembered (a restart shows the note again).
+        if (alive(entry.win) && taskbarShown()) entry.win.minimize();
+        return { ok: true };
       case 'toggleWrap':
         setWrap(id, Boolean(memoState(id).noWrap));
         return { ok: true };
@@ -2092,6 +2187,10 @@ function create(ctx, deps = {}) {
         return { ok: true };
       case 'close':
         closeList();
+        return { ok: true };
+      case 'minimize':
+        // #149: like a note: only while the list has a taskbar button; the tray's "할 일 노트 목록" brings it back.
+        if (alive(listWin) && taskbarShown()) listWin.minimize();
         return { ok: true };
       default:
         return { ok: false, message: `unknown call ${name}` };
@@ -2290,6 +2389,7 @@ function create(ctx, deps = {}) {
       stopping = false;
       crashes = [];
       ctx.handle(CHANNEL, handle);
+      ctx.taskbar?.onChange?.(taskbarChanged);
       await startLibrary();
       // #118: "새 노트" and the list from the tray menu, without "할 일 노트 설정" there (the list's right-click has it).
       // Engines before API 1.9 have no tray items. The engine removes them on stop.

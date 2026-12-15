@@ -94,6 +94,9 @@
     $('title').title = m.conflictCopy ? '같은 노트의 다른 사본입니다(예: OneDrive 충돌 사본). 내용을 비교해 필요 없는 쪽을 휴지통으로 옮기세요.' : uiText('끌어서 옮기기, 한 번 클릭하여 접기·펼치기, 두 번 클릭하여 이름 바꾸기', 'Drag to move; click to collapse or expand; double-click to rename');
     $('title').setAttribute('aria-label', uiText(`${m.title}: 끌어서 옮기기, 한 번 클릭하여 접기·펼치기, 두 번 클릭하여 이름 바꾸기`, `${m.title}: drag to move; click to collapse or expand; double-click to rename`));
     document.title = m.title;
+    // #149: minimize to the taskbar, only while the note has a taskbar button
+    $('btnMin').hidden = !m.minimizable;
+    if (m.collapsed) requestAnimationFrame(measureCollapsed);
     showLockButton(m);
     showDue(m);
   }
@@ -498,9 +501,24 @@
     closeDueBox();
   });
 
+  /** #150: the width of the collapsed title row (title at full length), for the widget to size the window. */
+  function measureCollapsed() {
+    if (!document.body.classList.contains('collapsed')) return;
+    document.body.classList.add('measure');
+    const row = $('head').getBoundingClientRect().width;
+    document.body.classList.remove('measure');
+    const card = document.querySelector('.card');
+    const borders = card ? card.offsetWidth - card.clientWidth : 0;
+    api.call('layout', { titleRowWidth: Math.ceil(row + borders) });
+  }
+
   function applyStyle(s) {
     document.documentElement.style.setProperty('--bg-alpha', String(Math.max(0, Math.min(100, s.opacity)) / 100));
     document.documentElement.style.setProperty('--font-size', `${s.fontSize}px`);
+    // #150: a collapsed note is exactly this row high (measured while expanded: collapsed, the row fills the window)
+    requestAnimationFrame(() => {
+      if (!document.body.classList.contains('collapsed')) api.call('layout', { headHeight: $('head').getBoundingClientRect().height });
+    });
   }
 
   function status(text, { error = false, ms = 1500 } = {}) {
@@ -1304,6 +1322,12 @@
   });
   $('btnNew').addEventListener('click', () => api.call('new'));
   $('btnFold').addEventListener('click', () => api.call('collapse'));
+  $('btnMin').title = uiText('작업표시줄로 내리기', 'Minimize to the taskbar');
+  $('btnMin').setAttribute('aria-label', $('btnMin').title);
+  $('btnMin').addEventListener('click', async () => {
+    if (sendTimer || sentDirty) await send();
+    api.call('minimize');
+  });
   $('btnClose').addEventListener('click', async () => {
     if (sendTimer || sentDirty) await send();
     api.call('close');

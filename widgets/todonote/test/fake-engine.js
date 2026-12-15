@@ -20,6 +20,14 @@ function fakeWindow(opts) {
     opts,
     sent,
     onTop: false,
+    minimized: false,
+    resizable: true,
+    minSize: null,
+    setResizable: (v) => (win.resizable = v),
+    setMinimumSize: (w, h) => (win.minSize = [w, h]),
+    isMinimized: () => win.minimized,
+    minimize: () => (win.minimized = true),
+    restore: () => (win.minimized = false),
     webContents: Object.assign(new EventEmitter(), { id: wcSeq++, send: (_ch, name, payload) => sent.push([name, payload]) }),
     isDestroyed: () => destroyed,
     setAlwaysOnTop: (on) => (win.onTop = on),
@@ -46,7 +54,7 @@ function fakeWindow(opts) {
  * @param {object} [o.integrations]  ctx.integrations (default: none, like an engine before API 1.6)
  * @param {boolean} [o.tray]  ctx.setTrayItems (default: none, like an engine before API 1.9)
  */
-function setup({ initial = {}, integrations = undefined, menus = [], tray = false, mcp = false } = {}) {
+function setup({ initial = {}, integrations = undefined, menus = [], tray = false, mcp = false, taskbar = undefined } = {}) {
   const notes = fs.mkdtempSync(path.join(os.tmpdir(), 'memo-todo-'));
   const dataDir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'memo-todo-data-')), 'widgets', 'memo');
   fs.mkdirSync(dataDir, { recursive: true });
@@ -76,6 +84,8 @@ function setup({ initial = {}, integrations = undefined, menus = [], tray = fals
     notify: (events, opts) => cards.push({ events, opts }),
     sendToSettings() {},
     ...(integrations ? { integrations } : {}),
+    // ctx.taskbar (engine API 1.12, #149): { on } is the widget manager setting; changes go through taskbar.set(on)
+    ...(taskbar ? { taskbar: { shows: () => taskbar.on, onChange: (fn) => ((taskbar.set = (on) => ((taskbar.on = on), fn(on))), () => {}) } } : {}),
     ...(tray ? { setTrayItems: (items, options) => ((trayItems = items), (trayOptions = options), true) } : {}),
     // ctx.mcp (engine API 1.10, #120): the declared tools, called directly by the tests
     ...(mcp ? { mcp: { registerTools: (tools) => ((mcpTools = tools), true) } } : {}),

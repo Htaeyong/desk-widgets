@@ -37,6 +37,27 @@ function mergedInto(id) {
   return updateItems.find((i) => i.id === id && i.kind === 'widget' && i.notice)?.notice.successor || null;
 }
 
+// #149: user-facing text of the taskbar option (Korean first; English for an English Windows).
+const TASKBAR_I18N = {
+  ko: { label: '작업표시줄에 표시', fixed: '앱 창이라 항상 작업표시줄에 나옵니다.', hint: '창마다 단추가 생기고, 같은 위젯의 창은 하나로 묶입니다.' },
+  en: { label: 'Show on the taskbar', fixed: 'Its window is an app window and always shows on the taskbar.', hint: 'Each window gets a button; windows of the same widget are grouped.' },
+};
+const taskbarT = (key) => TASKBAR_I18N[/^en(?:-|$)/i.test(navigator.language) ? 'en' : 'ko'][key];
+
+function taskbarOption(w) {
+  const wrap = el('label', { className: 'check widget-option', title: taskbarT(w.taskbarFixed ? 'fixed' : 'hint') });
+  const box = el('input', { type: 'checkbox', checked: Boolean(w.taskbar || w.taskbarFixed), disabled: Boolean(w.taskbarFixed) });
+  box.addEventListener('change', async () => {
+    box.disabled = true;
+    const res = await window.engineApi.setTaskbar(w.id, box.checked);
+    if (res.ok) render(res.state);
+    else box.disabled = false;
+  });
+  wrap.append(box, el('span', {}, ` ${taskbarT('label')}`));
+  if (w.taskbarFixed) wrap.append(el('span', { className: 'hint' }, ` ${taskbarT('fixed')}`));
+  return wrap;
+}
+
 function widgetRow(w) {
   const row = el('div', { className: 'widget-row' });
   const head = el('div', { className: 'widget-head' });
@@ -62,6 +83,7 @@ function widgetRow(w) {
   row.append(head);
   if (w.message) row.append(el('p', { className: 'hint err' }, w.message));
   else if (w.description) row.append(el('p', { className: 'hint' }, w.description));
+  if (w.status !== 'incompatible' && w.status !== 'error') row.append(taskbarOption(w));
   return row;
 }
 

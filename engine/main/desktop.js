@@ -192,10 +192,15 @@ class DesktopAnchor {
   /**
    * @param {{ getWindows: () => Electron.BrowserWindow[], isEnabled: () => boolean, user32?: object }} opts
    */
-  constructor({ getWindows, isEnabled, user32 = loadUser32() }) {
+  constructor({ getWindows, isEnabled, user32 = loadUser32(), onOwnerChange = () => {}, isFree = () => false }) {
     this.getWindows = getWindows;
     this.isEnabled = isEnabled;
     this.user32 = user32;
+    // #149: Windows drops the taskbar button of a window that gets an owner; the engine adds it back.
+    this.onOwnerChange = onOwnerChange;
+    // #149: a window with a taskbar button is never desktop-owned: an owner takes its button away, and Win+D minimizes
+    // a window with a button anyway (taskbar.js puts it back).
+    this.isFree = isFree;
     this.timer = null;
     this.watched = new WeakSet();
     this.quick = null;
@@ -310,10 +315,11 @@ class DesktopAnchor {
       try {
         const hwnd = hwndOf(win);
         const focused = hwnd === foreground;
-        const want = wantedOwner({ enabled, pinned: win.isAlwaysOnTop(), focused, desktop });
+        const want = wantedOwner({ enabled: enabled && !this.isFree(win), pinned: win.isAlwaysOnTop(), focused, desktop });
         if (focused && enabled) held = true;
         if (Number(this.user32.GetWindowLongPtrW(hwnd, GWLP_HWNDPARENT)) !== want) {
           this.user32.SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, want);
+          this.onOwnerChange(win);
           // Only after Win+D: anywhere else the widget keeps its place, and HWND_BOTTOM would also pull every
           // other widget down with it (#116).
           if (want && (onDesktop ??= DESKTOP_CLASSES.has(this.classOf(foreground)))) {
@@ -373,6 +379,7 @@ class DesktopAnchor {
       const hwnd = hwndOf(win);
       if (!Number(this.user32.GetWindowLongPtrW(hwnd, GWLP_HWNDPARENT))) return false;
       this.user32.SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, 0);
+      this.onOwnerChange(win);
       return true;
     } catch {
       return false;
@@ -386,6 +393,7 @@ class DesktopAnchor {
       if (win.isDestroyed()) continue;
       try {
         this.user32.SetWindowLongPtrW(hwndOf(win), GWLP_HWNDPARENT, 0);
+        this.onOwnerChange(win);
       } catch {
         // ignore
       }

@@ -21,7 +21,8 @@ const DEFAULTS = {
   listAlwaysOnTop: false,
   listView: 'memos', // 'memos' | 'todo' | 'done' | 'archive'
   // id -> { color, noWrap (#137: long lines scroll sideways instead of wrapping; shared like color), bounds, open,
-  //         alwaysOnTop, collapsed, expandedHeight, listPinned, autoTitle,
+  //         alwaysOnTop, collapsed, expandedHeight, expandedWidth, collapsedRight (#150: shrinks toward the right edge),
+  //         listPinned, autoTitle,
   //         remindedFor, snoozedUntil (reminder state, never in the file, design 3.4), reopen (a repeating note closed by 완료) }
   memos: {},
   pathIds: {}, // lower-case path -> id, for files without our front matter
@@ -51,6 +52,8 @@ function sanitizeMemo(m) {
   if (b) out.bounds = b;
   for (const k of ['open', 'alwaysOnTop', 'collapsed', 'listPinned', 'autoTitle', 'reopen']) if (m[k] !== undefined) out[k] = Boolean(m[k]);
   if (Number.isFinite(m.expandedHeight)) out.expandedHeight = clamp(m.expandedHeight, 60, 4000, 240);
+  if (Number.isFinite(m.expandedWidth)) out.expandedWidth = clamp(m.expandedWidth, 100, 4000, 260);
+  if (m.collapsedRight !== undefined) out.collapsedRight = Boolean(m.collapsedRight);
   for (const k of ['remindedFor', 'snoozedUntil']) if (Number.isSafeInteger(m[k]) && m[k] > 0) out[k] = m[k];
   return out;
 }
