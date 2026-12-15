@@ -1,11 +1,11 @@
 {
   "engine": {
-    "version": "1.1.6",
-    "tag": "engine-v1.1.6",
-    "file": "DeskWidgets-Setup-1.1.6.exe",
-    "url": "https://github.com/Htaeyong/desk-widgets/releases/download/engine-v1.1.6/DeskWidgets-Setup-1.1.6.exe",
-    "size": 112301464,
-    "sha256": "3ee7bfc68d1e53ce4db0d5eab4594f738ad82139cfc85f6d8fa070bac5b2aafe"
+    "version": "1.1.7",
+    "tag": "engine-v1.1.7",
+    "file": "DeskWidgets-Setup-1.1.7.exe",
+    "url": "https://github.com/Htaeyong/desk-widgets/releases/download/engine-v1.1.7/DeskWidgets-Setup-1.1.7.exe",
+    "size": 112305716,
+    "sha256": "0d0bbb37dc6c09b83a0fd942d24417bddd649f4f233f5be6e03bbef45b496f32"
   },
   "ai-chat": {
     "version": "0.1.2",
@@ -16,12 +16,12 @@
     "sha256": "7d334c125e297498d36ba142c4afffd30633b9e3e08045812058dd6083f4988b"
   },
   "calendar": {
-    "version": "1.1.4",
-    "tag": "widget-calendar-v1.1.4",
-    "file": "DeskWidgets-CalendarWidget-Setup-1.1.4.exe",
-    "url": "https://github.com/Htaeyong/desk-widgets/releases/download/widget-calendar-v1.1.4/DeskWidgets-CalendarWidget-Setup-1.1.4.exe",
-    "size": 208225,
-    "sha256": "720922b165d15b0671d531093a8b24a171ea2eab34648fe47aa3892a6c1d07eb"
+    "version": "1.1.5",
+    "tag": "widget-calendar-v1.1.5",
+    "file": "DeskWidgets-CalendarWidget-Setup-1.1.5.exe",
+    "url": "https://github.com/Htaeyong/desk-widgets/releases/download/widget-calendar-v1.1.5/DeskWidgets-CalendarWidget-Setup-1.1.5.exe",
+    "size": 208763,
+    "sha256": "8b7913408212434f43aba324006522626d63052e1c756b20a6c3582768c44dd5"
   },
   "clock": {
     "version": "1.1.3",
@@ -32,20 +32,20 @@
     "sha256": "00c7ac0b09256953ceeec9f79813699cdba0f371ce249b6b8840cc79116233d2"
   },
   "dooray": {
-    "version": "1.1.5",
-    "tag": "widget-dooray-v1.1.5",
-    "file": "DeskWidgets-DoorayWidget-Setup-1.1.5.exe",
-    "url": "https://github.com/Htaeyong/desk-widgets/releases/download/widget-dooray-v1.1.5/DeskWidgets-DoorayWidget-Setup-1.1.5.exe",
-    "size": 213087,
-    "sha256": "7afae08881aed12d30e0b0dc063dba2f2f5004f6f969ba21004ae77b2060df95"
+    "version": "1.1.6",
+    "tag": "widget-dooray-v1.1.6",
+    "file": "DeskWidgets-DoorayWidget-Setup-1.1.6.exe",
+    "url": "https://github.com/Htaeyong/desk-widgets/releases/download/widget-dooray-v1.1.6/DeskWidgets-DoorayWidget-Setup-1.1.6.exe",
+    "size": 213438,
+    "sha256": "02dfc6f07af3f45233879e86c56db669b40cf5a6c539c6683ad7e4401400f699"
   },
   "mail": {
-    "version": "1.1.3",
-    "tag": "widget-mail-v1.1.3",
-    "file": "DeskWidgets-MailWidget-Setup-1.1.3.exe",
-    "url": "https://github.com/Htaeyong/desk-widgets/releases/download/widget-mail-v1.1.3/DeskWidgets-MailWidget-Setup-1.1.3.exe",
-    "size": 225477,
-    "sha256": "ae4e23ea07862872fd2d56dd71fc2a7f23af3d6bb79c7d61a190012c5722979e"
+    "version": "1.1.4",
+    "tag": "widget-mail-v1.1.4",
+    "file": "DeskWidgets-MailWidget-Setup-1.1.4.exe",
+    "url": "https://github.com/Htaeyong/desk-widgets/releases/download/widget-mail-v1.1.4/DeskWidgets-MailWidget-Setup-1.1.4.exe",
+    "size": 226001,
+    "sha256": "c6371d392b5972d32f6a74c970093173dc3dc43f15a6c2cb41dbae97aa023120"
   },
   "memo": {
     "version": "1.1.1",
@@ -56,12 +56,12 @@
     "sha256": "e8c2e2d89391b92851091f0ad9686d01fb83189495b9c145e9f7922b1e5bce16"
   },
   "system-monitor": {
-    "version": "1.1.0",
-    "tag": "widget-system-monitor-v1.1.0",
-    "file": "DeskWidgets-SystemMonitorWidget-Setup-1.1.0.exe",
-    "url": "https://github.com/Htaeyong/desk-widgets/releases/download/widget-system-monitor-v1.1.0/DeskWidgets-SystemMonitorWidget-Setup-1.1.0.exe",
-    "size": 121519,
-    "sha256": "16a6b80a0882f9f3d280c85b2b42bafeb253143ecb6714caa18ec334da0664ee"
+    "version": "1.1.1",
+    "tag": "widget-system-monitor-v1.1.1",
+    "file": "DeskWidgets-SystemMonitorWidget-Setup-1.1.1.exe",
+    "url": "https://github.com/Htaeyong/desk-widgets/releases/download/widget-system-monitor-v1.1.1/DeskWidgets-SystemMonitorWidget-Setup-1.1.1.exe",
+    "size": 122069,
+    "sha256": "66d1fe9774211ddbc4a7f71c36427e96e804b47745a61910b585952fd61779a4"
   },
   "todo": {
     "version": "1.1.1",
@@ -72,11 +72,11 @@
     "sha256": "e27ba19dd152ea6cf90017e241430b8596020ab385e8372a9640f6c3f0025ae3"
   },
   "todonote": {
-    "version": "1.1.6",
-    "tag": "widget-todonote-v1.1.6",
-    "file": "DeskWidgets-TodoNoteWidget-Setup-1.1.6.exe",
-    "url": "https://github.com/Htaeyong/desk-widgets/releases/download/widget-todonote-v1.1.6/DeskWidgets-TodoNoteWidget-Setup-1.1.6.exe",
-    "size": 219106,
-    "sha256": "c272135849e8f241948c5e03b584a5034f9f16b5c462de30a587261c0b537154"
+    "version": "1.1.7",
+    "tag": "widget-todonote-v1.1.7",
+    "file": "DeskWidgets-TodoNoteWidget-Setup-1.1.7.exe",
+    "url": "https://github.com/Htaeyong/desk-widgets/releases/download/widget-todonote-v1.1.7/DeskWidgets-TodoNoteWidget-Setup-1.1.7.exe",
+    "size": 240176,
+    "sha256": "a876d2ed8a71e4795393da294c3875f447f4609e1d8ac83d091be3245e8528c8"
   }
 }

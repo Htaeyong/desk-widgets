@@ -292,7 +292,7 @@ test('products.json: 할 일 목록 and 스티키 노트 are merged into 할 일
     }
   }
   const todonote = products.widgets.find((w) => w.id === 'todonote');
-  assert.equal(todonote.version, '1.1.6'); // #141
+  assert.equal(todonote.version, '1.1.7'); // #149, #150, #141
   assert.equal(todonote.image, 'img/todonote-overdue.png');
   const showcase = JSON.parse(fs.readFileSync(path.join(root, 'site', 'public', 'showcase.json'), 'utf8'));
   assert.ok(showcase.todonote.features.length >= 3);
@@ -336,4 +336,15 @@ test('site-build: a frozen widget whose recorded download is another version is 
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// #152: the engine API of the source must be in ENGINE_FOR_API (the first public engine with it), or the site
+// advertises the previous API for a released engine. Bumping ENGINE_API means adding a row there too.
+test('site: ENGINE_FOR_API knows the engine API of the source (#152)', () => {
+  const { ENGINE_FOR_API: table } = require('../../scripts/site-build');
+  const { ENGINE_API } = require('../main/widgets');
+  assert.ok(table[ENGINE_API], `scripts/site-build.js ENGINE_FOR_API has no row for engine API ${ENGINE_API}`);
+  const pkg = require('../../package.json');
+  const { compareVersions } = require('../main/updates');
+  assert.ok(compareVersions(table[ENGINE_API], pkg.version.replace(/-.*$/, '')) <= 0, 'the row names an engine version not newer than this one');
 });
