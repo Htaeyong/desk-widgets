@@ -72,16 +72,28 @@ function fakeUser32({ foreground = 'Progman' } = {}) {
   };
 }
 
+// With the z-order calls (#153): a desktop window 900, the window right above it 901.
+function fakeUser32Z(opts) {
+  const user32 = fakeUser32(opts);
+  user32.positions = [];
+  user32.dwm = new Map();
+  user32.state.foregroundHwnd = 1;
+  user32.GetForegroundWindow = () => user32.state.foregroundHwnd;
+  user32.SetWindowPos = (h, after) => user32.positions.push([h, after]);
+  user32.FindWindowW = (cls) => (cls === 'Progman' ? 900 : 0);
+  user32.GetWindow = (h, cmd) => (h === 900 && cmd === 3 ? 901 : 0);
+  user32.DwmSetWindowAttribute = (h, attr, value) => user32.dwm.set(h, [attr, value.readInt32LE(0)]);
+  return user32;
+}
+
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 test('taskbar (#149): pure helpers', () => {
   assert.equal(withAppWindow(0x100, true), 0x100 | WS_EX_APPWINDOW);
   assert.equal(withAppWindow(0x100 | WS_EX_APPWINDOW, false), 0x100);
   assert.equal(syscommandOf(SC_MINIMIZE | 0x2), SC_MINIMIZE);
-  const base = { shows: true, askedAt: 0, now: 10000, keepOnDesktop: true, foregroundClass: 'WorkerW' };
+  const base = { shows: true, askedAt: 0, now: 10000, keepOnDesktop: true };
   assert.equal(shouldRestore(base), true);
-  assert.equal(shouldRestore({ ...base, foregroundClass: 'Progman' }), true);
-  assert.equal(shouldRestore({ ...base, foregroundClass: 'Chrome_WidgetWin_1' }), false, 'another app came forward');
   assert.equal(shouldRestore({ ...base, askedAt: 9800 }), false, 'the user asked for the minimize');
   assert.equal(shouldRestore({ ...base, askedAt: 1000 }), true, 'an old request does not count');
   assert.equal(shouldRestore({ ...base, shows: false }), false);
@@ -190,4 +202,91 @@ test('taskbar (#149): turning the buttons off brings a minimized window back wit
   on.note = false;
   tb.refresh('note');
   assert.deepEqual(user32.shown, [[61, 4]]);
+});
+
+test('taskbar (#153): a shell minimize is undone whichever window is in front', async () => {
+  // The taskbar corner or Win+D with another window still in front when the check runs.
+  const user32 = fakeUser32Z({ foreground: 'Shell_TrayWnd' });
+  const tb = new TaskbarButtons({ shows: () => true, appIdOf: (id) => id, keepOnDesktop: () => true, user32, platform: 'win32', restoreChecksMs: [5] });
+  const note = tb.attach(new FakeWindow(71), 'note');
+  assert.deepEqual(user32.dwm.get(71), [3, 1], 'minimize/restore animations off: a shorter blink');
+  note.minimized = true;
+  note.emit('minimize');
+  await wait(20);
+  assert.deepEqual(user32.shown, [[71, 4]], 'SW_SHOWNOACTIVATE, the tray in front does not matter');
+  assert.deepEqual(user32.positions, [], 'the desktop is not in front: the z-order is left alone');
+  tb.stopKeeper();
+  if (tb.exitWatch) clearInterval(tb.exitWatch);
+});
+
+test('taskbar (#153): while the desktop is in front, widget windows under the desktop window go right above it', () => {
+  // z-order, top first: 901 (right above the desktop), 900 desktop, then 81 82 83 under it.
+  const user32 = fakeUser32Z({ foreground: 'WorkerW' });
+  const next = { 900: 81, 81: 82, 82: 83 };
+  user32.GetWindow = (h, cmd) => (cmd === 3 ? (h === 900 ? 901 : 0) : next[h] || 0);
+  const on = { note: true, clock: false };
+  const tb = new TaskbarButtons({ shows: (id) => on[id], appIdOf: (id) => id, keepOnDesktop: () => true, user32, platform: 'win32' });
+  const note = tb.attach(new FakeWindow(81), 'note');
+  const pinned = tb.attach(new FakeWindow(82), 'note');
+  const clock = tb.attach(new FakeWindow(83), 'clock');
+  const other = tb.attach(new FakeWindow(84), 'note'); // above the desktop already
+  pinned.setAlwaysOnTop(true);
+  tb.stopKeeper();
+  tb.keepOverDesktop();
+  assert.deepEqual(user32.positions, [[81, 901]], 'only the window with a button, not pinned, under the desktop');
+  assert.deepEqual([...tb.lifted], [note]);
+  // Not "show desktop": nothing moves.
+  user32.positions.length = 0;
+  user32.state.foreground = 'Chrome_WidgetWin_1';
+  tb.keepOverDesktop();
+  assert.deepEqual(user32.positions, []);
+  void clock;
+  void other;
+  if (tb.exitWatch) clearInterval(tb.exitWatch);
+});
+
+test('taskbar (#153): after "show desktop" a lifted window goes back right above the desktop, the clicked one stays', async () => {
+  const user32 = fakeUser32Z({ foreground: 'WorkerW' });
+  const tb = new TaskbarButtons({ shows: () => true, appIdOf: (id) => id, keepOnDesktop: () => true, user32, platform: 'win32' });
+  const note = tb.attach(new FakeWindow(86), 'note');
+  const clicked = tb.attach(new FakeWindow(87), 'note');
+  tb.stopKeeper();
+  tb.lifted.add(note);
+  tb.lifted.add(clicked);
+  tb.watchExit();
+  await wait(300);
+  assert.deepEqual(user32.positions, [], 'still on the desktop');
+  user32.state.foreground = 'Chrome_WidgetWin_1';
+  user32.state.foregroundHwnd = 87;
+  await wait(700);
+  assert.deepEqual(user32.positions[0], [86, 901], 'under the apps, right above the desktop');
+  assert.ok(!user32.positions.some(([h]) => h === 87), 'the clicked widget stays in front');
+  assert.equal(tb.exitWatch, null);
+});
+
+test('taskbar (#153): the "show desktop" watch runs only while a window has a button', () => {
+  const user32 = fakeUser32Z();
+  const on = { note: false };
+  const tb = new TaskbarButtons({ shows: (id) => on[id], appIdOf: (id) => id, keepOnDesktop: () => true, user32, platform: 'win32' });
+  const win = tb.attach(new FakeWindow(95), 'note');
+  assert.equal(tb.keeper, null);
+  on.note = true;
+  tb.refresh('note');
+  assert.ok(tb.keeper);
+  win.emit('closed');
+  assert.equal(tb.keeper, null, 'stops with the last window');
+});
+
+test('taskbar (#153): a minimize from code counts as asked for', async () => {
+  const user32 = fakeUser32Z({ foreground: 'WorkerW' });
+  const tb = new TaskbarButtons({ shows: () => true, appIdOf: (id) => id, keepOnDesktop: () => true, user32, platform: 'win32', restoreChecksMs: [5] });
+  const win = new FakeWindow(91);
+  win.minimize = function minimize() {
+    this.minimized = true;
+    this.emit('minimize');
+  };
+  tb.attach(win, 'note');
+  win.minimize();
+  await wait(20);
+  assert.deepEqual(user32.shown, [], 'the widget\'s own minimize button: stays minimized');
 });

@@ -30,7 +30,7 @@ test('release: unknown products are refused', () => {
 
 test('current versions per product (#38; only changed products advance)', () => {
   const expected = {
-    engine: '1.1.7', // #149 taskbar buttons, ctx.taskbar (API 1.12), theme minimize, // #143, #145 Dooray AI edit approval preview and MCP tool cap
+    engine: '1.1.8', // #153 widgets with a taskbar button stay visible on "show desktop", // #149 taskbar buttons, ctx.taskbar (API 1.12), theme minimize, // #143, #145 Dooray AI edit approval preview and MCP tool cap
     dooray: '1.1.6', // #149 minimize button, #143, #147 task attachments, one original at a time, #145 Dooray AI task edits and workflow changes
     mail: '1.1.4', // #149 minimize button, #121 MCP tools
     calendar: '1.1.5', // #149 minimize button, #133 locked notes out of AI tools, // #121-#123, #128 keeps a note's deadline as an event
