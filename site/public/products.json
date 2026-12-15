@@ -3,15 +3,15 @@
     "id": "engine",
     "name": "Desk Widgets",
     "description": "Windows 바탕화면 위젯 엔진",
-    "version": "1.1.7",
+    "version": "1.1.8",
     "engineApi": "1.12",
     "download": {
-      "version": "1.1.7",
-      "tag": "engine-v1.1.7",
-      "file": "DeskWidgets-Setup-1.1.7.exe",
-      "url": "https://github.com/Htaeyong/desk-widgets/releases/download/engine-v1.1.7/DeskWidgets-Setup-1.1.7.exe",
-      "size": 112305716,
-      "sha256": "0d0bbb37dc6c09b83a0fd942d24417bddd649f4f233f5be6e03bbef45b496f32"
+      "version": "1.1.8",
+      "tag": "engine-v1.1.8",
+      "file": "DeskWidgets-Setup-1.1.8.exe",
+      "url": "https://github.com/Htaeyong/desk-widgets/releases/download/engine-v1.1.8/DeskWidgets-Setup-1.1.8.exe",
+      "size": 112306866,
+      "sha256": "5070f9934025af2f2e6142db1d0bb57070f880e12edc4b549504050b80491bbb"
     }
   },
   "widgets": [
